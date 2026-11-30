@@ -1206,7 +1206,14 @@
            une action (Dino : « comme WHOOP »). Jamais en même temps que
            `glisser`. Fitcare seulement : c'est le bracelet dont le pouls arrive
            à la minute, donc le seul où « le sommeil a repris » se lit. */
-        out.traiterDeNuit = !!(out.aTraiter && !out.matin && jourFitcare(K));
+        /* 29 nov. 2026 — ET SEULEMENT SUR UNE NUIT QUE LA RÈGLE DU 3 NOV. ACCEPTE (`nuitDeNuitConfirmee`).
+           Dino : « pourquoi il y avait un bouton Traiter avec une nuit, s'il n'y avait pas de sommeil ? ».
+           Parce que la carte disait « SOMMEIL DÉTECTÉ » dès que le pouls seul voyait un sommeil. Refusée par la
+           règle, la nuit n'est plus montrée du tout la nuit (`sansSommeilVu` : la charge d'accueil ne la porte
+           pas) ; le matin, le chemin ordinaire la juge comme avant. La session reste : rien d'autre ne change. */
+        var _horsRegle = !!(out.aTraiter && !out.matin && jourFitcare(K) && !nuitDeNuitConfirmee(K, now).ok);
+        out.sansSommeilVu = _horsRegle;
+        out.traiterDeNuit = !!(out.aTraiter && !out.matin && jourFitcare(K) && !_horsRegle);
       } catch (e) {}
       return out;
     } catch (e) { out.panne = e.message; out.raison = 'état : ' + e.message; return out; }
@@ -1295,6 +1302,29 @@
 
      Les refus vivent ici, comme pour `flNuitTraiter` : un pont peut appeler, et
      une règle qui n'existe que dans une vue n'est pas une règle. */
+  /* ═══ 29 nov. 2026 — « TRAITER » NE SCELLE PLUS UNE NUIT QUE LE BRACELET N'A PAS VUE ═══════════════════
+     LE FAIT. Nuit du 28 au 29 : Dino en voiture puis assis, jamais endormi ; le bracelet n'a écrit aucun
+     sommeil (F24H : Sleep « -- »). À 01:58 la carte proposait « Traiter » ; un toucher, et le moteur a scellé
+     « 1 h 58, 23:15 → 01:57, récup 5 » (journal : « aperçu de nuit … finalisée par USER »). Le même moteur,
+     sur la même matière, REFUSAIT cette nuit par son chemin ordinaire (« lue au cœur seul, le bracelet ne la
+     confirme pas »).
+     LA CAUSE. Le geste de nuit scelle « au cœur » (il ne lit pas le fichier du bracelet : le lire la nuit le
+     coupe) et passait À CÔTÉ de la règle du 3 nov. (`flNuitConfirmee`, flint-sommeil.js) : une nuit lue au
+     cœur seul sur un Fitcare n'existe que si le bracelet la confirme, ou si elle est évidente (4 h dormies
+     dont un bloc de 90 min, au plancher habituel). Toutes les autres portes de la nuit la consultent.
+     LA RÈGLE : la même, ici. Pas confirmée : pas de geste (la carte ne propose rien), et le geste appelé quand
+     même ne scelle rien. Dino réveillé à 3 h 22 après 4 h 05 de sommeil garde son « Traiter ».
+     Banc : tests/test-traiter-de-nuit.js § « en voiture ». */
+  function nuitDeNuitConfirmee(K, now) {
+    try {
+      if (typeof window.flNuitDuCoeur !== 'function' || typeof window.flNuitConfirmee !== 'function') return { ok: true };
+      var n = window.flNuitDuCoeur(K, now);
+      if (!n) return { ok: true };
+      if (!n.lecteur) n = Object.assign({}, n, { lecteur: 'coeur' });
+      return window.flNuitConfirmee(K, n) || { ok: true };
+    } catch (e) { return { ok: true }; }
+  }
+
   window.flNuitTraiterDeNuit = function (K, maintenant) {
     K = K || tk(0);
     var now = maintenant || Date.now();
@@ -1312,6 +1342,9 @@
         || rec.etat === 'AUTO_FINALIZING')
       return { ok: true, deja: true, attente: true, id: rec.id, etat: rec.etat,
                provisoire: provisoireOuverte(rec, now), raison: 'traitement déjà en cours' };
+    var cf0 = nuitDeNuitConfirmee(K, now);
+    if (!cf0.ok)
+      return { ok: false, id: rec.id, etat: rec.etat, raison: 'pas de nuit à sceller — ' + (cf0.raison || 'non confirmée') };
     var e0 = window.flNuitEtat(K, now);
     if (e0.traiterDeNuit !== true)
       return { ok: false, id: rec.id, etat: rec.etat,
@@ -2959,7 +2992,13 @@
       [w.nuitFitcare].concat(Array.isArray(w.siestesFitcare) ? w.siestesFitcare : []).forEach(function (x) {
         if (!x || !(+x.debut > 0) || !(+x.fin > +x.debut)) return;
         sig += x.debut + '-' + x.fin + ';';
-        if (p.matin && +x.debut * 1000 > +p.t) return;
+        /* 25 nov. 2026 — SAUF SI LA NUIT CONTINUE. Un fichier né après le geste du matin, mais moins de
+           deux heures après la fin de la nuit et sans marche entre les deux, n'est PAS une sieste : le
+           classeur le dit lui-même (`flSommeilNuitContinue`, même test des deux côtés). Sans ça, le
+           rendormi de 08:18 → 10:14 du 25 nov. n'était ni la nuit, ni une sieste. */
+        if (p.matin && +x.debut * 1000 > +p.t
+            && !(+p.fin0 > 0 && typeof window.flSommeilNuitContinue === 'function'
+                 && window.flSommeilNuitContinue(K, +x.debut * 1000, +p.fin0))) return;
         if (+x.debut * 1000 - repere > coupe) return;
         if (Math.min(+x.fin * 1000, now) - Math.max(+x.debut * 1000, repere) >= PROVISOIRE.rejuge * 60000) dort = true;
       });

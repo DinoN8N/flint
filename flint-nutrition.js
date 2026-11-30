@@ -559,6 +559,10 @@ window.flNutritionData=function(_argJour){try{
     sous le titre « jeudi 13 aout ». Un chiffre juste presente au mauvais jour
     est un chiffre qui ment. */
  var au=new Date(); au.setDate(au.getDate()+_off);
+ /* 28 nov. 2026 (soir) — les quatre champs « d'où vient ce chiffre » relisent le profil et les cibles DÉJÀ lus
+    ici (`prof`, `_gp`) : relus chacun de leur côté, ils faisaient 1 502 lectures à l'instantané du Coach pour un
+    budget de 1 500 (test-coach-instantane). Le poids du corps n'est lu qu'une fois. */
+ var _wCorps=0;try{_wCorps=(typeof flPoidsCorps==='function')?(+flPoidsCorps()||0):0;}catch(e){_wCorps=0;} if(!(_wCorps>0))_wCorps=+(prof&&prof.weight)||0;
 
  return {
   aDesDonnees:true,
@@ -572,6 +576,13 @@ window.flNutritionData=function(_argJour){try{
      On envoie la VRAIE entree plutot que de la laisser reconstituer. */
   consommees: mil(pris),
   budget: mil(budget),
+  /* 28 nov. 2026 — Dino : « j'aimerais comprendre d'où sort ce chiffre ». La page dit maintenant d'où vient
+     l'objectif (le choix de la personne, son plan, ou sa dépense MÉDIANE mesurée sur 28 jours, flNutGoals) et
+     comment se calcule la cible de protéines (grammes par kilo de poids de référence). */
+  budgetSource:(function(){try{var p=prof||{};if(+p.kcalGoal>0)return p.kcalSrc==='choix'?'choix':'plan';return 'depense';}catch(e){return null;}})(),
+  objectifMot:(function(){try{var M={seche:'Sèche',maintien:'Maintien',recup:'Maintien',prise:'Prise de masse',masse:'Prise de masse'};return M[(prof||{}).goal]||'Maintien';}catch(e){return null;}})(),
+  protParKg:(function(){try{return (_gp&&_gp.prot&&_wCorps>0)?Math.round(_gp.prot/_wCorps*10)/10:null;}catch(e){return null;}})(),
+  poidsRef:(_wCorps>0?Math.round(_wCorps*10)/10:null),
   /* 12 septembre 2026 — SANS BUDGET, LA CARTE DIT POURQUOI. Sur un profil sans
      poids, « CALORIES RESTANTES » rendait quatre absences d affilee (« — »,
      « sur — kcal », « — % utilisees », une piste vide) la ou l accueil dit
@@ -1602,3 +1613,224 @@ function renderHydro(){var n=DB.get(hydroKey(),0)||0,
   for(var i=0;i<pts;i++)h+='<span class="nh-dot'+(i<n?' on':'')+'"></span>';d.innerHTML=h;}}
 function hydroAdd(delta){var k=hydroKey(),n=Math.max(0,Math.min(20,(DB.get(k,0)||0)+delta));DB.set(k,n);haptic(5);renderHydro();}
 function delMeal(i){const k=tk(),a=mealsOf(k);a.splice(i,1);DB.set('meals_'+k,a);renderNutrition()}
+
+/* ═══ 28 nov. 2026 — « TON OBJECTIF. », LA VRAIE PAGE ═══════════════════════════════════════════════════════
+   Dino : « ton objectif doit être cliquable […] et là ça m'amène sur une vraie page où je mets mon poids, mon
+   objectif de poids, le délai, et une analyse de l'effort ». La feuille d'avant ne posait que le MOT (sèche,
+   maintien, masse) ; le rythme restait celui par défaut (0,5 kg/sem) et le poids visé n'existait qu'à
+   l'onboarding. La page lit ici tout ce qu'il faut pour analyser, et pose en UNE écriture : le but, le poids
+   visé, le rythme (déduit de l'échéance) et l'échéance elle-même ; le plan se recalcule aussitôt
+   (`flPlanSuivreReference`), avec ses garde-fous (`flPrudenceApport` : rythme ≤ 1 % du poids, pas de déficit
+   avant 18 ans, pendant une grossesse ou sous un IMC de 18,5). */
+window.flObjectifPoidsData=function(){try{
+ var p=getProfile()||{}, g=String(p.goal||'');
+ var but=(g==='masse'||g==='prise')?'prise':(g==='seche'?'seche':'maintien');
+ var w=0;try{w=(typeof flPoidsCorps==='function')?(+flPoidsCorps()||0):0;}catch(e){w=0;}
+ if(!(w>0))w=+p.weight||0;
+ var ref=null,bmr=null,pr=null;
+ try{ref=(typeof flDepenseReference==='function')?flDepenseReference():null;}catch(e){}
+ try{bmr=(typeof flMetaBase==='function')?flMetaBase():null;}catch(e){}
+ try{pr=(typeof flPrudenceApport==='function')?flPrudenceApport():null;}catch(e){}
+ return JSON.stringify({but:but, poids:(w>0?Math.round(w*10)/10:null), taille:(+p.height>0?+p.height:null),
+  cible:(+p.targetWeight>=30?+p.targetWeight:null), rythme:(+p.rate>0?+p.rate:null), echeance:(p.objDate?String(p.objDate):null),
+  depense:(ref>0?Math.round(ref):null), base:(bmr>0?Math.round(bmr):null), sexe:String(p.gender||''),
+  plancher:(pr&&pr.plancher)||null, rythmeMax:(pr&&pr.rythmeMax)||null, rythmeMaxPrise:(pr&&pr.rythmeMaxPrise)||null,
+  sansDeficit:!!(pr&&pr.sansDeficit), sansSurplus:!!(pr&&pr.sansSurplus), raison:(pr&&pr.raison)||null,
+  choix:(p.kcalSrc==='choix'), budget:(+p.kcalGoal>0?Math.round(+p.kcalGoal):null)});
+}catch(e){return null;}};
+/* `o` : {but:'seche'|'maintien'|'prise', cible:kg|null, rythme:kg/sem|null, echeance:'AAAA-MM-JJ'|null}. Le mot
+   s'écrit dans le vocabulaire de la feuille du Profil (seche · recup · masse), qui le pré-coche. Un nouvel
+   objectif rend la main au plan, comme `flProfilSet('objectif')`. */
+window.flObjectifPoidsPoser=function(o){try{
+ if(typeof o==='string')o=JSON.parse(o);
+ var p=getProfile()||{}, n=function(x){x=String(x||'');return (x==='masse'||x==='prise')?'prise':(x==='seche'?'seche':'maintien');};
+ var but=n(o.but), mot=but==='prise'?'masse':(but==='seche'?'seche':'recup');
+ if(n(p.goal)!==but&&p.kcalSrc==='choix')p.kcalSrc='plan';
+ if(p.kcalSrc==='choix'&&o.plan===true)p.kcalSrc='plan';
+ p.goal=mot;
+ if(but==='maintien'){delete p.targetWeight;delete p.objDate;delete p.rate;}
+ else{
+  var c=+o.cible; if(c>=30&&c<=250)p.targetWeight=Math.round(c*10)/10;
+  var r=+o.rythme; if(r>0)p.rate=Math.max(0.1,Math.min(1,Math.round(r*100)/100));
+  if(o.echeance&&/^\d{4}-\d{2}-\d{2}$/.test(o.echeance))p.objDate=o.echeance; else delete p.objDate;
+ }
+ /* le départ du chemin (suivi) : aujourd'hui, à la tendance du jour (pas la pesée brute, qui peut tomber sur un
+    lendemain de repas salé) — sauf s'il ne change que la date d'un même objectif. */
+ try{var _s=JSON.parse(flObjectifSuivi()||'{}'),_t=(_s&&_s.tendance)||(+p.weight||null),_m=(but===n(o.butAvant||'')&&+o.cible===+o.cibleAvant);
+  if(!_m||!p.objDebut){p.objDebut=tk(0).split('-').map(function(x,i){return i?('0'+x).slice(-2):x;}).join('-');if(_t)p.objPoidsDebut=_t;}}catch(e){}
+ DB.set('profile',p);
+ try{if(typeof flPlanSuivreReference==='function')flPlanSuivreReference();}catch(e){}
+ if(typeof haptic==='function')haptic();
+ return true;
+}catch(e){return false;}};
+
+/* ═══ 28 nov. 2026 (soir) — LE SUIVI DE L'OBJECTIF ════════════════════════════════════════════════════════════
+   Dino : « un back-end ultra intelligent, le meilleur du marché pour les objectifs et le suivi d'objectifs […] pour
+   la réalisation et le suivi ». Une date et un poids visé ne suffisent pas : il faut savoir, chaque jour, où l'on
+   en est VRAIMENT, et ce qu'il faut faire pour y arriver. Le calcul est PUR (des tableaux en entrée, un objet en
+   sortie) : `flObjectifSuivi` lit la base et l'appelle ; le banc `test-objectif-suivi.js` le rejoue.
+   CE QU'IL FAIT :
+    · LA TENDANCE : le poids lissé (moyenne exponentielle, 10 % par jour, demi-vie ≈ 6,6 jours, corrigée des jours
+      sans pesée). Une pesée prise après un repas salé ne fait plus croire à une reprise.
+    · LE CHEMIN : la droite du poids de départ (`objDebut`, `objPoidsDebut`) au poids visé, à la date choisie. On
+      mesure l'avance (ou le retard) en kilos ET en jours de chemin.
+    · LE RYTHME RÉEL : la pente des pesées des 28 derniers jours (moindres carrés) et son incertitude ; de là la
+      date d'arrivée à ce rythme et la PROBABILITÉ d'arriver à la date (loi normale sur la pente et le bruit).
+    · LA DÉPENSE RÉELLE : sur 21 jours, ce qui a été mangé (jours saisis) moins ce que la tendance a perdu
+      (7 700 kcal par kilo). C'est la dépense que le corps a vraiment eue, à côté de celle du bracelet ; elle ne
+      sert que si les repas sont saisis au moins 12 jours sur 21 et qu'elle reste plausible (métabolisme de base
+      × 1,1 à × 2,6 : en dessous, ce sont des repas oubliés, pas un corps qui brûle si peu).
+    · LE BUDGET CONSEILLÉ : ce qu'il faut manger par jour pour arriver à la date depuis la tendance d'aujourd'hui,
+      sur la meilleure dépense connue, dans les garde-fous (1 % du poids par semaine, 0,5 % en prise, plancher du
+      métabolisme). Si la date n'est plus tenable, la date qui l'est.
+    · LE PALIER : moins de 0,1 kg par semaine sur 14 jours au moins alors que le chemin en demande 0,25.
+    · LA SEMAINE : jours saisis, jours dans le budget (± 10 %), jours où les protéines sont atteintes (90 %).
+    · LES ÉTAPES : chaque quart du chemin, atteint (sa date, lue sur la tendance) ou prévu (au rythme réel). */
+window.flObjectifSuiviCalcul=function(E){try{
+ var J=function(s){var q=String(s||'').split('-');if(q.length!==3)return NaN;return Math.round(Date.UTC(+q[0],+q[1]-1,+q[2])/864e5);};
+ var D=function(n){var d=new Date(n*864e5);return d.getUTCFullYear()+'-'+(d.getUTCMonth()<9?'0':'')+(d.getUTCMonth()+1)+'-'+(d.getUTCDate()<10?'0':'')+d.getUTCDate();};
+ var r1=function(x){return Math.round(x*10)/10;}, r2=function(x){return Math.round(x*100)/100;};
+ var auj=J(E.aujourdhui); if(!isFinite(auj))return null;
+ var M={};(E.pesees||[]).forEach(function(p){var j=J(p&&p.d),w=+(p&&p.w);if(isFinite(j)&&w>=30&&w<=250&&j<=auj)M[j]=w;});
+ var P=Object.keys(M).map(Number).sort(function(a,b){return a-b;}).map(function(j){return {j:j,w:M[j]};});
+ if(!P.length)return {etat:'sansPesee'};
+ /* LA TENDANCE (lissage de Holt : un niveau ET une pente, jour par jour). Une moyenne exponentielle simple traîne
+    derrière un poids qui descend régulièrement — d'environ 9 jours à 10 % par jour : au banc, une sèche tenue au
+    gramme près se disait « en retard de 9 jours ». Holt suit la pente et n'a pas ce retard. Entre deux pesées, le
+    niveau suit la pente ; au plus 3 jours après la dernière pesée. */
+ var T=[],Lv=P[0].w,Bt=0,AL=0.18,BE=0.08,ip=1;
+ if(P.length>=3&&P[Math.min(P.length-1,4)].j-P[0].j>=5){var q0=P.slice(0,Math.min(P.length,5));Bt=(q0[q0.length-1].w-q0[0].w)/(q0[q0.length-1].j-q0[0].j);}
+ T.push({j:P[0].j,t:Lv});
+ for(var jj=P[0].j+1;jj<=P[P.length-1].j;jj++){
+  var Lp=Lv+Bt;
+  if(ip<P.length&&P[ip].j===jj){var Ln=AL*P[ip].w+(1-AL)*Lp;Bt=BE*(Ln-Lv)+(1-BE)*Bt;Lv=Ln;ip++;T.push({j:jj,t:Lv});}
+  else{Lv=Lp;}
+ }
+ var tAuj=Lv+Bt*Math.min(3,Math.max(0,auj-P[P.length-1].j));
+ var tendanceA=function(j){var v=null;for(var k=0;k<T.length;k++){if(T[k].j<=j)v=T[k].t;else break;}return v==null?T[0].t:v;};
+ /* le rythme réel : moindres carrés sur les pesées des 28 derniers jours */
+ var R=P.filter(function(p){return auj-p.j<=28;}), pente=null, se=null, bruit=0.45;
+ if(R.length>=4&&R[R.length-1].j-R[0].j>=10){
+  var n=R.length,mx=0,my=0;R.forEach(function(p){mx+=p.j;my+=p.w;});mx/=n;my/=n;
+  var sxx=0,sxy=0;R.forEach(function(p){sxx+=(p.j-mx)*(p.j-mx);sxy+=(p.j-mx)*(p.w-my);});
+  if(sxx>0){pente=sxy/sxx;var ssr=0;R.forEach(function(p){var e=p.w-(my+pente*(p.j-mx));ssr+=e*e;});
+   bruit=Math.max(0.15,Math.sqrt(ssr/Math.max(1,n-2)));se=bruit/Math.sqrt(sxx);}
+ }
+ var but=String(E.but||'maintien'), sens=but==='seche'?-1:(but==='prise'?1:0);
+ var out={etat:'actif',sens:sens,tendance:r1(tAuj),derniere:{d:D(P[P.length-1].j),w:P[P.length-1].w},
+  rythme:pente==null?null:r2(pente*7),bruit:r2(bruit),pesees28:R.length,
+  serie:T.filter(function(x){return auj-x.j<=200;}).map(function(x){return {d:D(x.j),t:r1(x.t)};})};
+ /* la semaine : saisies, budget, protéines (les 7 jours d'avant aujourd'hui) */
+ var Q={};(E.repas||[]).forEach(function(r){var j=J(r&&r.d);if(isFinite(j)&&+r.kcal>0)Q[j]={k:+r.kcal,p:+r.prot||0};});
+ var sem={jours:7,saisis:0,dansBudget:0,proteines:0}, bud=+E.budget||0, pc=+E.protCible||0;
+ for(var s=1;s<=7;s++){var q=Q[auj-s];if(!q)continue;sem.saisis++;
+  if(bud>0&&(sens<=0?(q.k<=bud*1.1&&q.k>=bud*0.6):(q.k>=bud*0.9&&q.k<=bud*1.3)))sem.dansBudget++;
+  if(pc>0&&q.p>=pc*0.9)sem.proteines++;}
+ out.semaine=sem;
+ /* la dépense réelle : 21 jours, les repas saisis contre la tendance */
+ var base=+E.base||0, fen=21, j1=auj-fen, nS=0, somme=0;
+ for(var d1=j1;d1<auj;d1++){if(Q[d1]){nS++;somme+=Q[d1].k;}}
+ var pesFen=P.filter(function(p){return p.j>=j1-3&&p.j<auj;}).length;
+ if(nS>=12&&pesFen>=4&&P[0].j<=j1+3){
+  var dt=tendanceA(auj-1)-tendanceA(j1), reel=Math.round((somme/nS-dt*7700/fen)/10)*10;
+  var plausible=!(base>0)||(reel>=base*1.1&&reel<=base*2.6);
+  out.depenseReelle={kcal:reel,jours:nS,fiable:plausible&&nS>=16,plausible:plausible};
+ }
+ out.depenseBracelet=(+E.depenseBracelet>0)?Math.round(+E.depenseBracelet):null;
+ var dep=(out.depenseReelle&&out.depenseReelle.plausible)?out.depenseReelle.kcal:out.depenseBracelet;
+ out.depenseRetenue=dep||null; out.depenseSource=(out.depenseReelle&&out.depenseReelle.plausible)?'reelle':(dep?'bracelet':null);
+ out.budgetActuel=bud>0?Math.round(bud):null;
+ var c=+E.cible, je=J(E.echeance);
+ if(!sens||!(c>=30)){
+  out.etat='maintien';
+  var ref=+E.poidsDebut>0?+E.poidsDebut:tendanceA(isFinite(J(E.debut))?J(E.debut):P[0].j);
+  out.poidsDebut=r1(ref); out.ecartMaintien=r1(tAuj-ref);
+  out.statut=Math.abs(tAuj-ref)<=1?'stable':(tAuj>ref?'monte':'descend');
+  if(dep)out.budgetConseille=Math.round(dep/10)*10;
+  return out;
+ }
+ var jd=J(E.debut); if(!isFinite(jd))jd=Math.max(P[0].j,auj-28);
+ var pd=+E.poidsDebut>0?+E.poidsDebut:tendanceA(jd);
+ if(!isFinite(je)||je<=jd)je=jd+Math.max(14,Math.round(Math.abs(c-pd)/Math.max(0.1,+E.rythme||0.5)*7));
+ var total=Math.abs(c-pd), parJourPrevu=total/Math.max(1,je-jd);
+ var prevu=function(j){return pd+(c-pd)*Math.min(1,Math.max(0,(j-jd)/(je-jd)));};
+ var fait=(tAuj-pd)*sens, part=total>0?Math.min(1,Math.max(0,fait/total)):1, restant=Math.max(0,(c-tAuj)*sens);
+ out.poidsDebut=r1(pd); out.debut=D(jd); out.cible=c; out.echeance=D(je);
+ out.semaineN=Math.max(1,Math.floor((auj-jd)/7)+1); out.semainesTotal=Math.max(1,Math.round((je-jd)/7));
+ out.part=r2(part); out.fait=r1(Math.max(0,fait)); out.restant=r1(restant);
+ out.prevuAuj=r1(prevu(auj)); out.joursRestants=Math.max(0,je-auj);
+ out.rythmePrevu=r2(sens*parJourPrevu*7);
+ var avKg=(tAuj-prevu(auj))*sens;   /* > 0 : en avance (plus bas que prévu en sèche, plus haut en prise) */
+ out.avanceKg=r1(avKg); out.avanceJours=parJourPrevu>0?Math.round(avKg/parJourPrevu):0;
+ var depuis=auj-jd, pesDepuis=P.filter(function(p){return p.j>=jd;}).length;
+ if(restant<=0.15||part>=0.995){out.etat='atteint';out.statut='atteint';}
+ else if(depuis<10||pesDepuis<4)out.statut='demarrage';   /* les dix premiers jours, c'est surtout de l'eau */
+ else out.statut=out.avanceJours>3?'enAvance':(out.avanceJours<-3?'enRetard':'dansLesTemps');
+ /* l'arrivée au rythme réel et la probabilité d'arriver à la date */
+ var v=pente==null?null:pente*sens; /* kg par jour vers l'objectif */
+ out.arriveeReelle=(v!=null&&v>0.004&&restant>0)?D(auj+Math.round(restant/v)):null;
+ /* LA PLACE ET LE RYTHME, ENSEMBLE. Derrière le chemin mais à un rythme qui arrive AVANT la date : « ça rattrape »
+    (vu au simulateur : « En retard » à côté de « arrivée le 17 mars » pour une date au 28 — deux vérités qui se
+    contredisaient à l'écran). Devant le chemin mais à un rythme qui arriverait APRÈS : « ça ralentit ». */
+ if(out.statut==='enRetard'&&!out.palier&&out.arriveeReelle&&out.arriveeReelle<=out.echeance)out.statut='rattrape';
+ else if(out.statut==='enAvance'&&v!=null&&(!out.arriveeReelle||out.arriveeReelle>out.echeance))out.statut='ralentit';
+ if(v!=null&&se!=null&&out.etat!=='atteint'){
+  /* l'incertitude du rythme À VENIR n'est pas celle de la pente passée : les semaines ne se ressemblent pas (repas,
+     sommeil, sport). ±0,15 kg par semaine s'ajoutent à l'erreur de la pente ; sinon, pile sur le chemin, la page
+     annonçait 92 % de chances au lieu d'environ deux sur trois. */
+  var Dj=Math.max(1,je-auj), proj=v*Dj, sr=Math.sqrt(se*se+Math.pow(0.15/7,2)), sig=Math.sqrt(Math.pow(sr*Dj,2)+bruit*bruit*0.5);
+  var z=(proj-restant)/Math.max(0.05,sig);
+  var phi=function(x){var s2=x<0?-1:1,ax=Math.abs(x)/Math.SQRT2,tt=1/(1+0.3275911*ax);var y=1-(((((1.061405429*tt-1.453152027)*tt)+1.421413741)*tt-0.284496736)*tt+0.254829592)*tt*Math.exp(-ax*ax);return 0.5*(1+s2*y);};
+  out.proba=Math.round(Math.min(0.97,Math.max(0.03,phi(z)))*100)/100;
+ } else out.proba=null;
+ /* le palier */
+ var R14=P.filter(function(p){return auj-p.j<=21;});
+ if(pente!=null&&R14.length>=5&&R14[R14.length-1].j-R14[0].j>=14&&Math.abs(pente*7)<0.1&&parJourPrevu*7>=0.25&&depuis>=21)
+  out.palier={jours:R14[R14.length-1].j-R14[0].j};
+ /* le budget conseillé pour tenir la date, dans les garde-fous */
+ var w=tAuj, plafond=sens>0?((+E.rythmeMaxPrise>0)?+E.rythmeMaxPrise:Math.min(0.5,0.005*w)):((+E.rythmeMax>0)?+E.rythmeMax:Math.min(1,0.01*w));
+ var bloque=(sens<0&&E.sansDeficit)||(sens>0&&E.sansSurplus);
+ var Dj2=Math.max(1,je-auj), besoin=restant/(Dj2/7); out.rythmeNecessaire=r2(sens*besoin);
+ if(besoin>plafond+0.005&&!bloque){out.dateTenable=D(auj+Math.ceil(restant/plafond*7));}
+ var rr=bloque?0:Math.min(besoin,plafond), jour=Math.round(rr*7700/7/10)*10;
+ if(dep&&out.etat!=='atteint'){
+  var sol=Math.min(dep,Math.max(base,+E.plancher||0));
+  var k=sens<0?Math.max(dep-jour,sol):dep+jour; out.budgetConseille=Math.round(k/10)*10; out.plancherTouche=sens<0&&dep-jour<sol;
+ }
+ /* les étapes : chaque quart du chemin */
+ out.etapes=[0.25,0.5,0.75,1].map(function(qq){var wq=pd+(c-pd)*qq,atteinte=null;
+  for(var k2=0;k2<T.length;k2++){if(T[k2].j>=jd&&(T[k2].t-wq)*sens>=0){atteinte=T[k2].j;break;}}
+  var prev=atteinte!=null?null:((v!=null&&v>0.004)?auj+Math.round(Math.max(0,(wq-tAuj)*sens)/v):jd+Math.round((je-jd)*qq));
+  return {part:qq,poids:r1(wq),atteinte:atteinte!=null?D(atteinte):null,prevue:prev!=null?D(prev):null};});
+ return out;
+}catch(e){return {etat:'erreur',erreur:String(e&&e.message||e)};}};
+/* La lecture de la base : le profil, le journal des pesées, les repas des 28 derniers jours, la dépense, les cibles. */
+window.flObjectifSuivi=function(){try{
+ var p=getProfile()||{}, g=String(p.goal||''), but=(g==='masse'||g==='prise')?'prise':(g==='seche'?'seche':'maintien');
+ var L=DB.get('weightLog',[]);if(!Array.isArray(L))L=[];
+ var repas=[];for(var o=-28;o<=0;o++){var K=tk(o),A=mealsOf(K);if(A&&A.length){var tt=nutTotals(K);repas.push({d:K,kcal:Math.round(tt.kcal),prot:Math.round(tt.prot)});}}
+ var g2=null;try{g2=(typeof flNutGoals==='function')?flNutGoals():null;}catch(e){}
+ var pr=null;try{pr=(typeof flPrudenceApport==='function')?flPrudenceApport():null;}catch(e){}
+ var E={pesees:L.map(function(e){return {d:e&&e.d,w:e&&e.w};}),repas:repas,aujourdhui:tk(0),but:but,
+  cible:(but!=='maintien'&&+p.targetWeight>=30)?+p.targetWeight:null,echeance:p.objDate||null,debut:p.objDebut||null,poidsDebut:+p.objPoidsDebut||null,
+  rythme:+p.rate||null,depenseBracelet:(typeof flDepenseReference==='function')?flDepenseReference():null,base:(typeof flMetaBase==='function')?flMetaBase():null,
+  plancher:pr&&pr.plancher,rythmeMax:pr&&pr.rythmeMax,rythmeMaxPrise:pr&&pr.rythmeMaxPrise,sansDeficit:!!(pr&&pr.sansDeficit),sansSurplus:!!(pr&&pr.sansSurplus),
+  budget:g2&&g2.kcal,protCible:g2&&g2.prot};
+ return JSON.stringify(flObjectifSuiviCalcul(E));
+}catch(e){return null;}};
+/* LA RÉALISATION : le suivi propose, la personne accepte d'un geste. « plan » : le rythme du plan devient celui qui
+   donne le budget conseillé (sur la dépense du bracelet, qui sert au plan) ; « date » : l'échéance passe à la date
+   tenable. Le plan se recalcule aussitôt, dans ses garde-fous. */
+window.flObjectifAjuster=function(quoi){try{
+ var s=JSON.parse(flObjectifSuivi()||'null'); if(!s||s.etat!=='actif'||!s.sens)return false;
+ var p=getProfile()||{}, J=function(x){var q=String(x||'').split('-');return Math.round(Date.UTC(+q[0],+q[1]-1,+q[2])/864e5);};
+ var aujS=tk(0), r=null;
+ if(quoi==='date'){ if(!s.dateTenable)return false; p.objDate=s.dateTenable;
+  var sem=Math.max(1,(J(s.dateTenable)-J(aujS))/7); r=(+s.restant||0)/sem; }
+ else{ var ref=(typeof flDepenseReference==='function')?flDepenseReference():null;
+  if(ref>0&&+s.budgetConseille>0)r=Math.abs(ref-s.budgetConseille)*7/7700; else if(s.rythmeNecessaire)r=Math.abs(+s.rythmeNecessaire); }
+ if(!(r>0))return false;
+ p.rate=Math.max(0.1,Math.min(1,Math.round(r*100)/100)); if(p.kcalSrc==='choix')p.kcalSrc='plan';
+ DB.set('profile',p); try{if(typeof flPlanSuivreReference==='function')flPlanSuivreReference();}catch(e){}
+ return true;
+}catch(e){return false;}};

@@ -3503,6 +3503,26 @@ function restageSleep(dayKey) {
     return meilleur;
   };
 
+  /* ═══ 29 nov. 2026 — UN PALIER DE MÉDIANES N'EST PAS UN CŒUR TENU ═══════════
+     La série minute est une MÉDIANE (v2913). En sommeil profond, un cœur posé à 50 ± 1 rend la même médiane
+     douze minutes de suite : l'alerte a crié sur la nuit du 28 nov. (50 bpm, 3h33→3h44) alors que les
+     secondes du bracelet, elles, bougeaient de 49 à 52. Ce qui dit « tenu », ce sont les SECONDES : si,
+     sur la fenêtre du palier, les tranches de `hrSec_<jour>` ([secondes, médiane, pas, haut?]) portent au
+     moins deux valeurs, le capteur vivait. Sans secondes (purgées au bout de deux jours), on ne sait pas :
+     on garde l'alerte. Pure : `sec` en entrée, un booléen en sortie. */
+  window.flPlateauBrutVarie = function (sec, p) {
+    if (!sec || !sec.length || !p || p.debut == null) return false;
+    var a = p.debut * 60, b = (p.fin + 1) * 60, vus = {}, n = 0;
+    for (var i = 0; i < sec.length; i++) {
+      var e = sec[i];
+      if (!e || e[0] < a || e[0] >= b) continue;
+      if (e[1] > 0 && !vus[e[1]]) { vus[e[1]] = 1; n++; }
+      if (e[3] != null && e[3] > 0 && !vus[e[3]]) { vus[e[3]] = 1; n++; }
+      if (n >= 2) return true;
+    }
+    return false;
+  };
+
   /* Le dire, et le dire FORT. Rendue séparément pour que l'appelant choisisse
      son journal, et pour que le banc puisse lire la phrase. */
   window.flPlateauPhrase = function (K, p) {
@@ -3574,7 +3594,9 @@ function restageSleep(dayKey) {
        le capteur — et ça doit se LIRE. C'est le silence qui a coûté la nuit du
        27, pas le palier. */
     try {
-      var ph = window.flPlateauPhrase && window.flPlateauPhrase(K, window.flPlateauDuPouls(rec.hr));
+      var pl = window.flPlateauDuPouls(rec.hr), sec = null;
+      if (pl && pl.plat) { try { sec = JSON.parse(localStorage.getItem('hrSec_' + K) || 'null'); } catch (e) { sec = null; } }
+      var ph = (pl && pl.plat && !window.flPlateauBrutVarie(sec, pl)) ? (window.flPlateauPhrase && window.flPlateauPhrase(K, pl)) : null;
       if (ph) {
         flsLog(ph);
         try { window.webkit.messageHandlers.flint.postMessage({ cmd: 'journal', texte: ph }); } catch (e) {}
@@ -4371,6 +4393,61 @@ function restageSleep(dayKey) {
         s4 = e4;
       }
     }
+    /* ═══ 27 nov. 2026 — LE FAUX POULS D'UN DORMEUR QUE LE BRACELET VOIT DORMIR (cinquième passe) ═══════
+       Nuit du 26 au 27 : un palier de 110-125 de 07:10 à 07:50 sur un repos de ~52, WHOOP à ~55 tout du
+       long — compté en 1 h d'éveil et dessiné tel quel. Les quatre passes l'ont laissé : il n'est pas plat
+       (110 → 125) et la preuve des pas n'a pas suffi. Dino : « quand le graphique monte d'un coup et que le
+       bracelet détecte que je dors encore, il faut couper le faux pouls […] on divise juste par 2 ».
+       LA PREUVE : l'hypnogramme du bracelet (son capteur de MOUVEMENT) écrit « endormi » sur au moins 90 %
+       des minutes du palier qu'il couvre, et il en couvre au moins 70 % (`opts.dort`, donné par
+       `flPoulsCorrigerJour` ; sans lui rien ne change). Un vrai réveil, il le voit : 28 min cette nuit-là,
+       comme WHOOP.
+       LA FORME : entrée brusque depuis le repos (+25 en 3 min), palier de 6 à 180 min dont 90 % des minutes
+       valent 1,4 à 2,6 fois le repos et la médiane 1,7 à 2,4 fois, 140 au plus ; retour au repos (+8) en
+       3 min au plus. Les bords prennent le repos d'avant. Banc : tests/test-pouls-double.js § 9. */
+    var dort5 = (opts4 && typeof opts4.dort === 'function') ? opts4.dort : null;
+    if (dort5) {
+      for (var s5 = 1; s5 < out.length; s5++) {
+        if (fait[s5] || !(out[s5][1] > limRepos)) continue;
+        var av5 = null;
+        for (var q9 = s5 - 1; q9 >= 0 && out[s5][0] - out[q9][0] <= 3; q9--) if (out[q9][1] <= limRepos && out[s5][1] - out[q9][1] >= 25) { av5 = q9; break; }
+        if (av5 == null) continue;
+        var av5P = [];
+        for (var q10 = av5; q10 >= 0 && out[av5][0] - out[q10][0] <= 20 && av5P.length < 10; q10--) if (out[q10][1] > 0) av5P.push(out[q10][1]);
+        if (av5P.length < 5) continue;
+        var cA0 = med(av5P), cAR = av5P.filter(function (y) { return y <= 1.3 * cA0; }), cA = cAR.length >= 5 ? med(cAR) : cA0;
+        if (!(cA <= limRepos)) continue;
+        var e5 = s5;
+        while (e5 + 1 < out.length && out[e5 + 1][0] - out[e5][0] <= 3 && !fait[e5 + 1] && out[e5 + 1][1] >= 1.4 * cA) e5++;
+        var duree5 = out[e5][0] - out[s5][0];
+        if (duree5 < 6 || duree5 > 180) { s5 = e5; continue; }
+        var x5 = -1;
+        for (var y6 = e5 + 1; y6 < out.length && out[y6][0] - out[e5][0] <= 3; y6++) if (out[y6][1] <= cA + 8) { x5 = y6; break; }
+        if (x5 < 0) { s5 = e5; continue; }
+        var pal5 = out.slice(s5, e5 + 1).map(function (y) { return y[1]; }), mp5 = med(pal5);
+        /* 30 nov. 2026 — LE TRIPLE AUSSI. Nuit du 29 au 30 : repos 48, puis 97-100 (×2) à 03:11, 128-148 (×3)
+           de 03:24 à 03:35, 87 (×1,8) jusqu'à 03:50 ; les intervalles entre battements du bracelet disaient
+           47-49 tout du long, WHOOP ~50-57, 0 pas, l'hypnogramme « endormi ». La règle ne connaissait que ×2
+           (1,4-2,6 × le repos, 140 au plus) : 12 minutes sur 40 la faisaient lâcher, et le faux pouls a
+           fait une « Activité » de 15 min à 3 h et un bloc d'éveil. Désormais 1,4 à 3,4 × le repos, chaque
+           minute divisée par SON multiple (2 sous 2,5 ×, 3 au-dessus) ; la preuve du sommeil ne change pas. */
+        if (!(mp5 >= 1.7 * cA && mp5 <= 3.2 * cA) || Math.max.apply(null, pal5) > 3.4 * cA
+            || pal5.filter(function (y) { return y >= 1.4 * cA && y <= 3.4 * cA; }).length < 0.9 * pal5.length) { s5 = e5; continue; }
+        /* … ET IL RETOMBE D'UN COUP. Le capteur qui décroche revient au repos en une ou deux minutes (85 → 53 le
+           30 nov.) ; un vrai cœur qui sort d'un effort met des minutes à redescendre (150 → 60 : 5 min et plus).
+           La dernière minute à 1,6 × le repos ou plus doit être à 2 min au plus du retour au repos. */
+        var k5 = e5;
+        while (k5 > s5 && out[k5][1] < 1.6 * cA) k5--;
+        if (out[x5][0] - out[k5][0] > 2) { s5 = e5; continue; }
+        var vus5 = 0, dorts5 = 0;
+        for (var m5 = out[s5][0]; m5 <= out[e5][0]; m5++) { var c5 = dort5(m5); if (c5 == null) continue; vus5++; if (c5) dorts5++; }
+        if (vus5 < 0.7 * (duree5 + 1) || dorts5 < 0.9 * vus5) { s5 = e5; continue; }
+        for (var z5 = s5; z5 <= e5; z5++) { out[z5][1] = Math.round(out[z5][1] / (out[z5][1] >= 2.5 * cA ? 3 : 2)); n++; fait[z5] = true; }
+        for (var zb5 = av5 + 1; zb5 < s5; zb5++) { bords.push(out[zb5][0]); bordsBase.push([out[zb5][0], Math.round(cA)]); }
+        for (var zc5 = e5 + 1; zc5 < x5; zc5++) { bords.push(out[zc5][0]); bordsBase.push([out[zc5][0], Math.round(cA)]); }
+        s5 = e5;
+      }
+    }
     return { pts: out, n: n, bords: bords, bordsBase: bordsBase };
   };
 
@@ -4432,12 +4509,50 @@ function restageSleep(dayKey) {
       (Array.isArray(w4.pasPhoto) ? w4.pasPhoto : []).forEach(function (p) { if (p && p[0] != null) pas4.push([+p[0] + x[1], +p[1] || 0]); });
       (Array.isArray(w4.pasHeure) ? w4.pasHeure : []).forEach(function (p) { if (p && p[0] != null) heures4.push([+p[0] + x[1], +p[1] || 0]); });
     });
-    var dd = window.flPoulsDedouble(pts, { pas: pas4, heures: heures4 });
+    /* 27 nov. 2026 — l'hypnogramme du bracelet, minute par minute, pour la cinquième passe : vrai = endormi. */
+    var nf5 = d.nuitFitcare, dort5 = null;
+    if (/fitcare/.test(String(d.marque || '')) && nf5 && Array.isArray(nf5.hypno) && nf5.hypno.length >= 60 && +nf5.fin > +nf5.debut) {
+      var fF5 = new Date(+nf5.fin * 1000), minuit5 = new Date(fF5.getFullYear(), fF5.getMonth(), fF5.getDate()).getTime() / 1000;
+      var pas5 = (+nf5.fin - +nf5.debut) / nf5.hypno.length;
+      dort5 = function (m) {
+        var k5 = Math.floor((minuit5 + m * 60 + 30 - +nf5.debut) / pas5);
+        if (k5 < 0 || k5 >= nf5.hypno.length) return null;
+        var c = +nf5.hypno[k5]; return c >= 1 ? true : (c === 0 ? false : null);
+      };
+    }
+    var dd = window.flPoulsDedouble(pts, { pas: pas4, heures: heures4, dort: dort5 });
     var corr = {};
     if (dd.n) {
       for (var i = 0; i < pts.length; i++) if (pts[i][0] >= 0 && dd.pts[i][1] !== pts[i][1]) corr[pts[i][0]] = dd.pts[i][1];
       (dd.bordsBase || []).forEach(function (x) { if (x[0] >= 0) corr[x[0]] = x[1]; });
     }
+    /* ═══ 30 nov. 2026 — LA NUIT, LES BATTEMENTS ONT RAISON ═══════════════════════════════════════════
+       Dino : « quand le pouls annoncé vaut environ 2 ou 3 fois celui des battements, on garde celui des
+       battements » ; « je veux plus de faux pouls ou de faux pic la nuit, mais pas que si je me réveille
+       vraiment ça soit impacté ». Nuit du 29 au 30 : de 03:15 à 03:30 le bracelet annonçait 97 puis 128-148,
+       et SES PROPRES intervalles (`rrH`, ~48 par minute) disaient 47-51 — WHOOP ~50-57, 0 pas.
+       La règle, minute par minute, de 22 h à 9 h : au moins 20 intervalles dans la minute, qui disent un pouls
+       calme (35 à 75), et un chiffre annoncé qui en vaut 1,75 à 3,4 fois → la minute prend le pouls des
+       battements. UN VRAI RÉVEIL N'EST PAS TOUCHÉ : ses battements montent avec le pouls (ils ne valent pas la
+       moitié du chiffre), et une minute que le bracelet voit éveillée (`dort5` faux) est laissée telle quelle.
+       En sport ce serait faux (27 oct. : battements 57, LED 71, WHOOP 72) : la nuit seulement.
+       Banc : tests/test-pouls-double.js § 11. */
+    var rrH6 = {};
+    (Array.isArray(d.rrH) ? d.rrH : []).forEach(function (x) { if (x && x[0] != null && Array.isArray(x[1])) rrH6[+x[0]] = x[1]; });
+    d.hr.forEach(function (x) {
+      if (!x || x[0] == null || corr[x[0]] != null) return;
+      var m6 = +x[0], h6 = +x[1];
+      if (!(m6 < 540 || m6 >= 1320) || !(h6 > 0)) return;
+      var iv6 = (rrH6[m6] || []).filter(function (y) { return y >= 400 && y <= 2000; });
+      if (iv6.length < 20) return;
+      iv6.sort(function (a, c) { return a - c; });
+      var b6 = 60000 / iv6[iv6.length >> 1];
+      if (!(b6 >= 35 && b6 <= 75)) return;
+      var r6 = h6 / b6;
+      if (!(r6 >= 1.75 && r6 <= 3.4)) return;
+      if (dort5 && dort5(m6) === false) return;
+      corr[m6] = Math.round(b6);
+    });
     var brut = Array.isArray(d.hrDouble) ? d.hrDouble : [], vu = {}, n = 0;
     brut.forEach(function (x) { vu[x[0]] = true; });
     /* ═══ 20 nov. 2026 — UNE MINUTE JUGÉE DOUBLÉE LE RESTE ═══════════════════════════════════════
@@ -4471,7 +4586,8 @@ function restageSleep(dayKey) {
       var c = x ? corr[x[0]] : null;
       if (c == null && aOrig && x && orig[x[0]] > 0 && +x[1] >= 0.8 * orig[x[0]]) {
         var rf = vraiAutour(x[0]);
-        if (rf != null && +x[1] >= 1.6 * rf) c = Math.round(+x[1] / 2);
+        // 30 nov. 2026 : une minute triplée qui revient brute se divise par 3 (147 pour un vrai 49), pas par 2
+        if (rf != null && +x[1] >= 1.6 * rf) c = Math.round(+x[1] / (+x[1] >= 2.5 * rf ? 3 : 2));
       }
       if (c == null || c === x[1]) return;
       if (!vu[x[0]]) { brut.push([x[0], x[1]]); vu[x[0]] = true; }
@@ -4611,6 +4727,25 @@ function restageSleep(dayKey) {
      Le plafond : 3 h comme toujours. Un jour SANS nuit seulement, un sommeil ENTIÈREMENT de jour (10 h → 21 h)
      peut aller jusqu'à 6 h : après une nuit blanche, 3 h 30 dormies l'après-midi ne s'affichaient nulle part.
      Un jour qui a sa nuit garde la règle d'avant (un long fichier de jour peut être un bracelet posé). */
+  /* ═══ 25 nov. 2026 — « LA NUIT CONTINUE » SE DIT À UN SEUL ENDROIT ════════════════════════════════
+     Matin du 25 : nuit 00:44 → 07:09, « réveillé » à 07:16, téléphone en main jusqu'à 08:14, rendormi
+     08:18 → 10:14 (fichier du bracelet, pouls 50-58). Le classeur des siestes disait « 69 min debout
+     sans marche : la nuit continue » ; le juge de la nuit du matin disait « un fichier né après le
+     geste est une sieste, jamais une nuit rouverte ». Chacun renvoyait à l'autre : 1 h 51 de sommeil
+     affichée nulle part. Dino a tranché (choix A) : sa règle des deux heures décide, des deux côtés.
+     Ce test est donc partagé (`flSommeilNuitContinue`) : moins de `reveilSieste` minutes entre la fin
+     de la nuit et le nouveau sommeil, sans marche franche entre les deux, c'est la nuit qui continue.
+     Banc : tests/test-rendormi-25-novembre.js. */
+  function laNuitContinue(K, d, finNuit) {
+    if (!(finNuit > 0) || !(d >= finNuit)) return false;
+    var debout = Math.round((d - finNuit) / 60000);
+    if (debout >= CLASSIF.reveilSieste) return false;
+    var mv = flsMarcheDans(K, finNuit, d);
+    return !(mv.suite >= MARCHE_SUITE_MINI && mv.pas >= MARCHE_PAS_MINI);
+  }
+  window.flSommeilNuitContinue = function (K, debutMs, finNuitMs) {
+    try { return laNuitContinue(K, +debutMs, +finNuitMs); } catch (e) { return false; }
+  };
   function siesteFitcare(K, w, nf, finNuit, sansNuit) {
     var d = +nf.debut * 1000, f = +nf.fin * 1000, dur = Math.round((f - d) / 60000);
     var plafond = (sansNuit && dur > CLASSIF.dureeMaxiSieste && flsPartNocturne(d, f) === 0) ? 360 : CLASSIF.dureeMaxiSieste;
@@ -4625,7 +4760,7 @@ function restageSleep(dayKey) {
     if (finNuit > 0) {
       if (d < finNuit) return { raison: 'dans la nuit' };
       var debout = Math.round((d - finNuit) / 60000);
-      if (debout < CLASSIF.reveilSieste && !marche(finNuit, d))
+      if (laNuitContinue(K, d, finNuit))
         return { raison: debout + ' min debout sans marche : la nuit continue' };
     }
     if (marche(d, f)) return { raison: 'marche dedans' };

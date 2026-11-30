@@ -692,9 +692,39 @@
            sceau. Les deux existaient parce que le journal de bord et la fin de
            livraison arrivaient APRÈS le score ; dans le nouvel ordre ils
            arrivent avant, et un nombre déjà lu ne doit plus bouger. */
+        /* ═══ 29 nov. 2026 — LA VFC ARRIVÉE APRÈS LE SCEAU REJUGE LA RÉCUP, UNE FOIS ═══════════════════
+           Dino : « la VFC doit être donnée toutes les nuits, surtout que le bracelet est capable ».
+           Matin du 29 : la nuit est scellée à 07:04 pendant que la mémoire du bracelet arrive encore ;
+           la récup est scellée avec elle « sans VFC » (aucun battement de la nuit livré à cet instant).
+           Les battements arrivent ensuite — notre RMSSD vaut 80 ms sur 270 min, qualité 92 — et la VFC
+           de la nuit est figée… mais la récup, nuit verrouillée, « se relit, ne se rejuge plus » : 52
+           « sans VFC » pour toujours. Une récup scellée SANS VFC dont la nuit a maintenant sa VFC est
+           rejugée UNE fois (`vfcRattrapee`). Tout le reste du verrou tient. Banc : test-recup-vfc-arrivee.js. */
         if (typeof window.flNuitVerrouillee === 'function' && window.flNuitVerrouillee(K)) {
           var _f = null, _p2 = null;
           try { _f = DB.get('recovFige_' + K, null); } catch (e) {}
+          /* (la récup scellée SANS VFC, voir le pavé du 29 nov. plus haut : elle seule paie une lecture de plus) */
+          if (_f && _f.s != null && _f.sansVfc === true && _f.vfcRattrapee !== true && K === tk(0)
+              && typeof window.sensorOf === 'function') {
+            var _tv = null; try { _tv = window.sensorOf(K); } catch (e) {}
+            if (_tv && _tv.hrv != null) {
+              var _vr = null;
+              try { _vr = window.recovery(0); } catch (e) {}
+              if (_vr && _vr.s != null && _vr.sansVfc !== true) {
+                var _cy = window.flNuitCycle(K), _em = window.flRecupEmpreinte(K, 0), _av = Math.round(_f.s);
+                var _sn = Math.round(_vr.s);
+                ecrire(K, _sn, _em, (_vr.journalAjust && _vr.journalAjust.total) || 0, true, _cy, false);
+                try { var _fz2 = DB.get('recovFige_' + K, null); if (_fz2) { _fz2.vfcRattrapee = true; DB.set('recovFige_' + K, _fz2); } } catch (e) {}
+                res.s = _sn; res.etat = 'finale'; res.h = _em.h;
+                res.raison = 'VFC arrivée après le sceau : récup rejugée avec elle (' + _av + ' → ' + _sn + ')';
+                tracer({ t: new Date().toISOString(), K: K, trig: trig, cycle: _cy.etat, etat: 'finale',
+                         avant: _av, apres: _sn, publie: true, h: _em.h, raison: res.raison,
+                         hrv: _em.e.hrv, hrvSrc: _em.e.hrvSrc, rhr: _em.e.rhr, sleepMin: _em.e.sleepMin,
+                         bedMin: _em.e.bedMin, wakeMin: _em.e.wakeMin, n: _em.e.hrvN, depuisReveil: _cy.depuisReveil });
+                return res;
+              }
+            }
+          }
           try { _p2 = DB.get('recov_' + K, null); } catch (e) {}
           if (_f && _f.s != null) { res.s = Math.round(_f.s); res.etat = 'finale'; }
           else if (_p2 != null && !isNaN(+_p2)) { res.s = Math.round(+_p2); res.etat = 'provisoire'; }

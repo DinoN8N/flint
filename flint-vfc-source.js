@@ -1291,12 +1291,50 @@ window.flVfcServie = function (K, w, fz) {
     /* relecture du 21 nov. — LE BRACELET EST EN 2.3.7 MAIS N'A PAS (ENCORE) RENDU TROIS VALEURS : on ne sert RIEN. Servir notre RMSSD
        ce matin-là, c'était une autre échelle au milieu de la série (69 entre 64 et 69, jugé contre la vieille normale), et un chiffre
        qui changeait sous les yeux quand le fichier horaire arrivait. Une absence dit sa raison (`flVfcAttendBracelet`, `flVfcMotif`). */
-    if (!h.ok) return (h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok) ? { v: null, src: null, m: null, attente: true } : null;
+    /* ═══ 29 nov. 2026 — LA VFC EST DONNÉE TOUTES LES NUITS ══════════════════════════════════════════════════
+       Dino : « la VFC doit être donnée toutes les nuits, surtout que le bracelet est capable. J'en ai marre qu'on
+       nerfe le bracelet nous-mêmes. » Nuit du 28 au 29 : F24H a lu (et effacé) les valeurs horaires du bracelet ;
+       nos battements, eux, donnaient 80 ms (270 min, qualité 92). La règle d'au-dessus ne servait RIEN, pour ne
+       pas glisser une autre échelle dans la série. On sert maintenant NOS battements RAMENÉS À L'ÉCHELLE DU
+       BRACELET (`flVfcCalibrageRR` : les nuits où les deux existent côte à côte, droite des moindres carrés) :
+       même échelle, même normale, et une VFC chaque nuit. Sans assez de nuits pour se calibrer, l'absence d'avant.
+       Banc : tests/test-vfc-toutes-les-nuits.js. */
+    if (!h.ok && h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok) {
+      var _cal = window.flVfcCalibrageRR(K), _r = (typeof flRmssdNuit === 'function') ? flRmssdNuit(K) : null;
+      if (_cal && _r && _r.ok && _r.rmssd > 0) {
+        return { v: Math.round((_cal.a + _cal.b * _r.rmssd) * 10) / 10, src: 'montre', m: window.FL_VFC_MONTRE.METH,
+                 viaRR: true, rmssdRR: _r.rmssd, calibre: _cal.n };   /* même méthode, même normale ; `viaRR` dit l'origine */
+      }
+      return { v: null, src: null, m: null, attente: true };
+    }
+    if (!h.ok) return null;
     if (fz && fz.v != null) window.flVfcFigerMontre(K, w);
     return { v: h.v, src: 'montre', m: window.FL_VFC_MONTRE.METH };
   } catch (e) { return null; }
 };
 
+/* 29 nov. 2026 — LA PASSERELLE ENTRE NOS BATTEMENTS ET L'ÉCHELLE DU BRACELET. Les nuits (60 jours avant K) dont la VFC
+   figée est celle du bracelet (`src:'montre'`) et qui gardent notre RMSSD à côté (`rmssdRR`) : droite des moindres
+   carrés montre = a + b × RMSSD. Quatre nuits au moins ; pente aberrante (hors 0,05-1,5) : le rapport des moyennes.
+   Nuits de Dino du 21 au 27 nov. : (69 → 61,6) (84 → 67) (71 → 62,4) (76 → 61,9) (113 → 71,2) (115 → 74,3). */
+window.flVfcCalibrageRR = function (K) {
+  try {
+    var q = String(K).split('-'), P = [];
+    for (var d = 1; d <= 60; d++) {
+      var x = new Date(+q[0], +q[1] - 1, +q[2] - d), k = x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate();
+      var w = flsbW(k), z = w && w.night && w.night.vfcNuit;
+      if (z && z.src === 'montre' && z.viaRR !== true && +z.v > 0 && +z.rmssdRR > 0) P.push([+z.rmssdRR, +z.v]);
+    }
+    if (P.length < 4) return null;
+    var n = P.length, mx = 0, my = 0, sxx = 0, sxy = 0, i;
+    for (i = 0; i < n; i++) { mx += P[i][0]; my += P[i][1]; }
+    mx /= n; my /= n;
+    for (i = 0; i < n; i++) { sxx += (P[i][0] - mx) * (P[i][0] - mx); sxy += (P[i][0] - mx) * (P[i][1] - my); }
+    var b = sxx > 0 ? sxy / sxx : null;
+    if (b == null || !(b >= 0.05 && b <= 1.5)) return { a: 0, b: my / mx, n: n, ratio: true };
+    return { a: my - b * mx, b: b, n: n };
+  } catch (e) { return null; }
+};
 /* Vrai quand la nuit de K est celle d'un bracelet en 2.3.7 qui n'a pas rendu ses trois valeurs horaires : la VFC est absente, et
    c'est le bracelet qu'on attend (pas nos battements). Lu par `flVfcMotif` (flint-recup-cycle.js) pour la phrase de la carte. */
 window.flVfcAttendBracelet = function (K, w) {
@@ -1305,7 +1343,10 @@ window.flVfcAttendBracelet = function (K, w) {
     if (!w || !w.night) return false;
     var fz = w.night.vfcNuit || null; if (fz && fz.src === 'montre') return false;
     var h = window.flVfcMontreNuit(K, w);
-    return !!(h && !h.ok && h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok);
+    if (!(h && !h.ok && h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok)) return false;
+    /* 29 nov. 2026 — nos battements ramenés à son échelle servent : on n'attend plus le bracelet (`flVfcServie`) */
+    var _r = (typeof flRmssdNuit === 'function') ? flRmssdNuit(K) : null;
+    return !(window.flVfcCalibrageRR(K) && _r && _r.ok);
   } catch (e) { return false; }
 };
 

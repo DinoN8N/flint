@@ -398,3 +398,74 @@ window.flStadesNuit = function (n) {
           faire('PARADOXAL', 'rem', n.rem),
           faire('RÉVEIL', 'awake', n.awake)];
 };
+
+/* ═══ 26 nov. 2026 — LE BESOIN DE CHACUN, MESURÉ SUR SES PROPRES NUITS ════════════════════════════════
+   Dino : « un vrai besoin de sommeil bien plus intelligent et bien plus réaliste et atteignable, en fonction
+   de chaque personne […] le meilleur calcul du marché ».
+
+   CE QUE DISENT LES ÉTUDES, ET CE QU'ON EN FAIT :
+   · Le besoin se mesure au PLATEAU des nuits sans contrainte, pas à la durée habituelle : sous une longue
+     fenêtre de sommeil, la durée décroît jusqu'à une asymptote propre à chacun (Kitamura 2016, Sci Rep
+     6:35812 : ~8,4 h chez de jeunes adultes, ~1 h au-dessus de leur durée habituelle ; Klerman & Dijk 2008 :
+     plateaux de 8,9 h chez le jeune, 7,4 h chez l'âgé). La première nuit libre après des nuits courtes est
+     un REBOND, pas le besoin (Klerman 2021, Front Physiol 12:792942 : constantes de 1,5 et 3,1 j).
+   · FLINT a déjà l'estimateur qui fait exactement ça — `flBesoinMesureA` : nuits libres qualifiées, rebond
+     admis selon le rang, fièvre, décalage horaire, coucher déplacé, morcellement, moyennes tronquées et
+     intervalle de Student. Il ne publiait JAMAIS : il attendait qu'on réponde chaque matin « réveil libre ou
+     pas », et personne ne répond à ça (la clé `reveils` est vide chez Dino).
+   · RISE (365 nuits, rebonds) et Oura (90 jours) personnalisent le besoin depuis l'historique, sans
+     question. On fait de même : LE RÉVEIL LIBRE SE DÉDUIT DES HEURES DE RÉVEIL (`flReveilInfere`), une
+     réponse donnée garde toujours la main.
+
+   LA DÉDUCTION, prudente par construction : l'heure de réveil « contrainte » d'une personne est le quart
+   le plus tôt de ses réveils des 28 derniers jours (le réveil qui sonne). Un matin est LIBRE s'il se lève
+   au moins 60 min plus tard (30 le week-end) ; CONTRAINT s'il tombe à 20 min près de cette heure un jour de
+   semaine ; sinon on ne sait pas, et on ne compte pas la nuit. L'estimateur garde tous ses verrous : si les
+   deux types de nuits ne diffèrent pas, il refuse de publier.
+
+   LA BASE PERSONNELLE (`flBesoinSommeilPerso`) : la recommandation de l'âge reste le point de départ (une
+   croyance a priori), la mesure la déplace à mesure qu'elle s'accumule — moyenne pondérée, 10 « périodes de
+   repos » valent l'âge (rétrécissement bayésien). Bornée à 6 h 30 – 9 h 30. Un besoin réglé à la main reste
+   un choix et n'est jamais corrigé. */
+(function(){
+ var _inf={}, _memo={jour:null,v:null,enCours:false};
+ function _decal(K,d){ var p=String(K).split('-'), x=new Date(+p[0],(+p[1])-1,+p[2]); x.setDate(x.getDate()+d);
+  return x.getFullYear()+'-'+(x.getMonth()+1)+'-'+x.getDate(); }
+ function _reveil(K){ var s=null; try{s=(typeof sensorOf==='function')?sensorOf(K):null;}catch(e){}
+  var w=s&&s.wakeMin; return (w!=null&&w>=180&&w<=840)?w:null; }
+ window.flReveilInfere=function(K){try{
+  var auj=(typeof tk==='function')?tk():null;
+  if(K!==auj&&_inf.hasOwnProperty(K))return _inf[K];
+  var w=_reveil(K), r=null;
+  if(w!=null){
+   var a=[]; for(var i=1;i<=28;i++){ var v=_reveil(_decal(K,-i)); if(v!=null)a.push(v); }
+   if(a.length>=10){
+    a.sort(function(x,y){return x-y;});
+    var T=a[Math.floor(a.length*0.25)];
+    var p=String(K).split('-'), dow=new Date(+p[0],(+p[1])-1,+p[2]).getDay(), we=(dow===0||dow===6);
+    if(w-T>=60||(we&&w-T>=30))r='libre';
+    else if(!we&&Math.abs(w-T)<=20)r='reveil';
+   }
+  }
+  if(K!==auj)_inf[K]=r;
+  return r;
+ }catch(e){return null;}};
+ window.flBesoinSommeilPerso=function(){try{
+  var b=flBesoinSommeil();
+  if(!b||b.choisi)return b;
+  var age=(b.min!=null?b.min:Math.round(b.h*60));
+  var auj=(typeof tk==='function')?tk():null;
+  if(_memo.jour!==auj&&!_memo.enCours){
+   _memo.enCours=true;
+   var m=null; try{m=(typeof flBesoinMesureA==='function')?flBesoinMesureA():null;}catch(e){}
+   _memo.enCours=false; _memo.jour=auj; _memo.v=m;
+  }
+  var m2=_memo.v;
+  if(!m2||!(m2.valeurMin>0)||!(m2.palier>=1))return b;
+  var n=+m2.blocs||0, k0=10;
+  var v=Math.round((age*k0+m2.valeurMin*n)/(k0+n));
+  v=Math.max(390,Math.min(570,v));
+  return {h:v/60,min:v,choisi:false,mesure:true,age:age,mesureMin:m2.valeurMin,blocs:n,
+          src:'mesuré sur tes nuits sans réveil ('+m2.nuits+' nuits)'};
+ }catch(e){return flBesoinSommeil();}};
+})();

@@ -802,6 +802,58 @@
       return Array.isArray(L) ? JSON.parse(JSON.stringify(L)) : [];
     } catch (e) { return []; }
   };
+  /* ═══ 25 nov. 2026 — LE POULS DOUBLÉ N'EST PAS UNE SÉANCE ═══════════════════════════════════════════════
+     Soir du 25 nov. : « Activité 22:06 → 22:42, 223 kcal » — Dino : « j'ai rien fait ». Le bracelet lui-même
+     (son instant présent, objet 95) disait 113 à 121 de 22:07 à 22:29 ; avant 22:02 et après 22:44, 56 à 62.
+     113 ≈ 2 × 57 : le pouls DOUBLÉ du capteur optique (déjà vu la nuit), arrivé franchement, reparti en
+     3 minutes, sans UN pas au téléphone. Le détecteur au cœur (`detectSessions`, index.html) n'y voyait
+     qu'un effort de 36 minutes. Dino : « je veux vraiment que tu gères tout ».
+     LA RÈGLE (les quatre ensemble, sinon rien ne change) :
+       · le pouls DANS la séance vaut 1,7 à 2,3 fois celui d'AVANT et d'APRÈS (médianes de 20 min, le plus bas) ;
+       · ce pouls de part et d'autre est un pouls de repos (78 au plus) ;
+       · le téléphone n'a pas compté 150 pas pendant la séance, ALORS QU'IL COMPTAIT dans l'heure autour (sans
+         téléphone, « aucun pas » ne prouve rien : la séance reste — c'est ce qui garde les séances des bancs) ;
+       · la SORTIE est franche : 3 minutes après la fin, le pouls est revenu à 1,2 fois le repos au plus.
+         Un vrai effort ne retombe pas au repos en 3 minutes après une demi-heure à 113 ; un capteur qui
+         cesse de doubler, si. C'est ce qui épargne la musculation sans pas, dont le pouls redescend lentement.
+     Banc : tests/test-pouls-double-seance.js. */
+  window.flPoulsDoubleSeance = function (K, s) {
+    try {
+      var d = +s.startMin, f = +s.endMin;
+      if (!(f > d)) return false;
+      var w = DB.get('watch_' + K, null) || {}, hr = {};
+      (w.hr || []).forEach(function (p) { if (p && +p[1] > 0) hr[+p[0]] = +p[1]; });
+      var med = function (a, b) {
+        var v = [];
+        for (var m = a; m <= b; m++) if (hr[m] != null) v.push(hr[m]);
+        if (v.length < 4) return null;
+        v.sort(function (x, y) { return x - y; });
+        return v[v.length >> 1];
+      };
+      var dedans = med(d, f - 1), avant = med(d - 22, d - 3), apres = med(f + 2, f + 22);
+      var ref = (avant != null && apres != null) ? Math.min(avant, apres) : (avant != null ? avant : apres);
+      if (dedans == null || ref == null || ref > 78) return false;
+      var k = dedans / ref;
+      if (k < 1.7 || k > 2.3) return false;
+      var sa = DB.get('sante_' + K, null) || {}, pas = 0, autour = 0;
+      (sa.pas || []).forEach(function (p) {
+        var m0 = +p[0], n = +p[1] || 0;
+        if (m0 >= d - 4 && m0 < f) pas += n;
+        else if (n > 0 && m0 >= d - 60 && m0 < f + 60) autour += n;
+      });
+      if (pas >= 150) return false;
+      // « Aucun pas » ne prouve rien si le téléphone ne comptait pas : il faut qu'il ait compté des pas dans
+      // l'heure autour (le 25 nov. : 38 et 13 pas juste avant). Sans téléphone, on ne conclut pas — la séance reste.
+      if (autour <= 0) return false;
+      // La sortie : le plus BAS des 5 minutes qui suivent (le capteur se tait parfois juste après, 25 nov. 22:45).
+      var sortie = null;
+      for (var m2 = f + 1; m2 <= f + 5; m2++) if (hr[m2] != null && (sortie == null || hr[m2] < sortie)) sortie = hr[m2];
+      if (sortie == null || sortie > ref * 1.2) return false;
+      try { console.log('[flint] séance ' + K + ' ' + d + '→' + f + ' écartée : pouls doublé (' + Math.round(dedans) + ' contre '
+                        + Math.round(ref) + ' au repos, ' + Math.round(pas) + ' pas, ' + Math.round(sortie) + ' trois minutes après)'); } catch (e2) {}
+      return true;
+    } catch (e) { return false; }
+  };
 })();
 
 /* ═══ 28 OCT. 2026 — UNE SÉANCE DÉCLARÉE BORNE LA MARCHE, MÊME SANS PAS À LA MINUTE ═══
@@ -1173,4 +1225,60 @@ window.flJournalSansMouvement = function (K, canon) {
     });
     return lignes.length;
   } catch (e) { return 0; }
+};
+
+/* ═══ 28 nov. 2026 — UNE SÉANCE DÉCLARÉE SE REPOSE, ELLE NE SE PERD PAS ════════════════════════════
+
+   FÉLIX, 28 nov. (Fitcare, logiciel 2.3.7) : « Démarrer une activité » → Musculation, la séance, le
+   Stop… et dans Ma journée une « Activité » qui lui redemande le sport (« il a dû remettre musculation,
+   alors qu'il avait déjà dit »).
+
+   LA CHAÎNE. Une séance du mode 2 n'existe pour le moteur qu'à l'écriture du Stop
+   (`terminerSeanceMode2` → `flCreerActivite`, avec l'identité posée au geste). Le natif DÉSARMAIT
+   AVANT d'avoir la réponse — l'armement était la seule trace sur le disque du nom, de l'heure et de
+   l'identité — et ne retentait qu'une fois, tout de suite. Que cette écriture échoue (moteur en train
+   de renaître : WebKit tué pendant la séance téléphone verrouillé, app relancée et « Terminer » tenu
+   avant que la page soit prête ; disque plein ; réponse perdue) et la séance déclarée n'existait plus
+   nulle part. Sept à huit minutes après le Stop, le `.sport` du bracelet (2.3.7) verse le pouls à la
+   seconde ; la détection au cœur (`detectSessions`) y trouve l'effort, sans nom : `name:'Activité'`,
+   `auto:true` → `needsClassification` → « Quelle activité faisiez-vous ? ». Le moteur avait raison
+   sur ce qu'il voyait ; c'est la parole de la personne qui manquait.
+
+   LE REMÈDE, CÔTÉ MOTEUR, tient dans ces deux fonctions ; le natif garde la séance sur son disque
+   jusqu'à ce que le moteur en accuse l'écriture (`SeancesDeclareesAEcrire`, PontModeSport.swift) et
+   la REPOSE par ici à chaque moteur prêt. Reposée, elle amorce son groupe à la réconciliation (v2431)
+   et avale l'« Activité » qui portait ses minutes : le nom, l'identité et l'icône redeviennent les
+   siens. Banc : tests/test-seance-declaree-durable.js. */
+
+/* La séance déclarée est-elle déjà dans sa journée ? Par son identité (la vue plate), ou par sa
+   contribution — rangée dans `srcs` sans identité, elle garde `geste`, son nom et sa minute. */
+window.flSeanceDeclareePresente = function (jour, id, debutMin, nom) {
+  try {
+    if (!jour || !id) return false;
+    var L = DB.get('sessions_' + jour, []) || [];
+    for (var i = 0; i < L.length; i++) {
+      var x = L[i];
+      if (!x || x.type === 'nap') continue;
+      if (x.id === id) return true;
+      var cs = (x.srcs && typeof x.srcs === 'object') ? Object.keys(x.srcs).map(function (n) { return x.srcs[n]; }) : [x];
+      for (var j = 0; j < cs.length; j++) {
+        var c = cs[j];
+        if (c && c.geste === true && +c.startMin === +debutMin && (nom == null || c.name === nom)) return true;
+      }
+    }
+    return false;
+  } catch (e) { return false; }
+};
+
+/* Reposer une séance déclarée : rien si elle est déjà là (une deuxième écriture ferait une
+   contribution « saisie2 » en double), sinon la MÊME porte que le Stop, mêmes arguments. Rend le
+   compte rendu de `flCreerActivite` (« ok · … » / « ECHEC-… »), ou « ok · déjà là · … ». */
+window.flReposerSeanceDeclaree = function (nom, debut, duree, intensite, icone, jour, idgeste, pauses) {
+  try {
+    var p = String(debut || '').split(':'), dm = (+p[0] || 0) * 60 + (+p[1] || 0);
+    if (window.flSeanceDeclareePresente(jour, idgeste, dm, nom))
+      return 'ok · déjà là · ' + jour + ' · id ' + idgeste;
+    if (typeof window.flCreerActivite !== 'function') return 'ECHEC-PONT · flCreerActivite absente';
+    return window.flCreerActivite(nom, debut, duree, intensite, icone, '', true, jour, false, idgeste, pauses || null);
+  } catch (e) { return 'ECHEC-EXCEPTION · ' + (e && e.message ? e.message : '?'); }
 };

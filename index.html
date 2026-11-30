@@ -12172,7 +12172,7 @@ window.flAccueilData=function(_argJour){try{
   /* v2184 — l etat de la nuit du matin voyage avec la charge : l ecran ne
      deduit plus rien. Nul sur un jour passe, une nuit saisie, un bracelet muet
      ou un web ancien — le natif retombe alors sur son comportement d avant. */
-  nuit: (_nuit&&_nuit.etat&&_nuit.etat!=='SANS_NUIT')?{
+  nuit: (_nuit&&_nuit.etat&&_nuit.etat!=='SANS_NUIT'&&_nuit.sansSommeilVu!==true)?{  /* 29 nov. : une nuit que la règle du bracelet refuse ne se montre pas la nuit */
     id:_nuit.id||null, etat:_nuit.etat, cause:_nuit.cause||null,
     raison:_nuit.raison||null, cycle:_nuit.cycle||null,
     depuisReveilMin:(_nuit.depuisReveilMin!=null?_nuit.depuisReveilMin:null),
@@ -23373,7 +23373,7 @@ function wipeData(){if(!confirm('Vider TOUTES les données (démo incluse) et re
 function exportData(){const dump={};Object.keys(localStorage).forEach(k=>dump[k]=localStorage.getItem(k));const t=JSON.stringify(dump,null,2);try{const blob=new Blob([t],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='flint-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('⬇️ Données exportées (flint-data.json)')}catch(e){try{navigator.clipboard.writeText(t);toast('📋 Données copiées')}catch(e2){toast('Export impossible')}}}
 
 /* ===== Coach IA (réponses fondées sur les données du jour) ===== */
-const APP_VERSION='v3132';
+const APP_VERSION='v3140';
 async function checkUpdate(auto){try{const r=await fetch('sw.js?cb='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/flint-v(\d+)/);if(m){const liveN=+m[1],curN=+((APP_VERSION.match(/(\d+)/)||['0'])[0]);if(liveN>curN){if(auto){forceUpdate();return}const b=document.getElementById('updBanner');if(!b)return;b.style.display='block';b.textContent='⬆️ Nouvelle version (flint-v'+liveN+') — appuie pour mettre à jour'}}}catch(e){}}
 async function forceUpdate(){toast('Mise à jour…');try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k)}}catch(e){}location.replace(location.href.split('?')[0]+'?v='+Date.now())}
 if(!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint)&&(function(){try{return localStorage.getItem('flintForceShell')!=='1';}catch(e){return true;}})())ensureDemo();
@@ -28498,7 +28498,7 @@ window.flMetriquesCourse=function(id,debutSec,finSec,estCourse){
               c est ce qui a produit « MON EFFORT 176 / 20 ». */
            trimp:Math.round(g.trimp*10)/10,
            int:r>=0.85?4:r>=0.75?3:r>=0.65?2:1};
-  });
+  }).filter(function(s){return !(typeof window.flPoulsDoubleSeance==='function'&&window.flPoulsDoubleSeance(K,s));});   /* 25 nov. 2026 — le pouls doublé n'est pas une séance (flint-classement.js) */
 }
   /* ═══ LA MARCHE SE VOIT AUX PIEDS, PAS AU CŒUR ════════════════════════════
 
@@ -31438,7 +31438,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
     var K2=jours[i], n2=reg[K2];
     if(!n2.qualifiee)continue;
 
-    var rv=flReveilLu(K2);
+    var rv=flReveilLu(K2); if(rv==null&&typeof flReveilInfere==='function')rv=flReveilInfere(K2);
     if(rv==null){rej.sansReponse++;continue;}
     if(rv!=='libre'){rej.contrainte++;continue;}
 
@@ -31814,13 +31814,13 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       a changé (effort de la veille) ; un besoin gelé sous l'ancienne formule
       se rejuge UNE fois à la relecture, comme recovGen. Un import d'ancienne
       base se rejuge tout seul par le même chemin. */
-   if(v&&v.min>0&&v.gen===2)return v;
+   if(v&&v.min>0&&v.gen===3)return v;
    var o=null;
    try{
     var n=(typeof flBesoinNuitDuJour==='function')?flBesoinNuitDuJour(k):null;
-    if(n&&n.min>0)o={min:n.min,src:n.src,base:n.base,dette:n.dette,effort:n.effort,gen:2};
+    if(n&&n.min>0)o={min:n.min,src:n.src,base:n.base,dette:n.dette,effort:n.effort,gen:3};
    }catch(e){}
-   if(!o){var b=flBesoinJour(k); o={min:b.min,src:b.src,gen:2};}
+   if(!o){var b=flBesoinJour(k); o={min:b.min,src:b.src,gen:3};}
    if(k!==tk()){try{DB.set(cle,o);}catch(e){}}
    return o;
   }catch(e){try{return flBesoinJour(K);}catch(e2){return {min:480,src:'valeur par défaut'};}}};
@@ -31890,21 +31890,21 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
 
   window.flBesoinNuitDuJour=function(K){try{
    var k=K||tk();
-   var b=flBesoinSommeil();
+   var b=(typeof flBesoinSommeilPerso==='function')?flBesoinSommeilPerso():flBesoinSommeil();
    var base=(b.min!=null?b.min:Math.round(b.h*60));
    /* Un besoin pose a la main est un choix : on ne le corrige pas. */
    if(b.choisi)return {min:base,base:base,dette:0,effort:0,src:b.src};
    var d=0,n=0;
-   for(var i=1;i<=14;i++){
+   for(var i=14;i>=1;i--){
     var p=String(k).split('-'), dd=new Date(+p[0],(+p[1])-1,+p[2]);
     dd.setDate(dd.getDate()-i);
     var kk=dd.getFullYear()+'-'+(dd.getMonth()+1)+'-'+dd.getDate();
     var so=(typeof sensorOf==='function')?sensorOf(kk):null;
-    if(so&&so.sleepMin!=null){d+=Math.max(0,base-so.sleepMin);n++;}
+    d*=0.85; if(so&&so.sleepMin!=null){d=Math.max(0,d+base-so.sleepMin);n++;}
    }
    /* Sans historique, on rend la base et on le dit : pas de besoin invente. */
    if(n<3)return {min:base,base:base,dette:0,effort:0,src:b.src,nuits:n};
-   /* ═══ v2137 — CE PLAFOND N'EST PAS UNE GARDE, C'EST LA FORMULE ═══════════
+   /* ═══ HISTORIQUE — LA FORMULE D'AVANT LE 26 NOV. 2026, CE QU'ELLE MESURAIT ═══
 
       MESURÉ LE 2 SEPTEMBRE sur les 28 dernières nuits de la base rapatriée :
       `d*0.35` vaut de 92 à 627, et le plafond de 75 mord **28 fois sur 28**.
@@ -31958,32 +31958,32 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       DEUX CORRECTIONS ÉCARTÉES SUR PIÈCE. Monter notre plafond à 127 serait
       copier WHOOP, ce que ce chantier s'interdit. Et la dette amortie du §6 de
       CONCEPTION-BESOIN-SOMMEIL.md rend le résultat PIRE : avec une base de 480
-      et 32 nuits toutes en dessous (médiane 377), le point fixe vaut ~687 et
-      le besoin taperait son plafond tous les jours — 600 CONSTANT au lieu de
-      « 555 + effort ». Calculé avant d'être écrit.
-
-      TOUT REVIENT À LA BASE : 480 est un repli de population, ses nuits
-      tournent autour de 377. Aucune retouche du terme de dette n'y survit.
-
-      LA SORTIE EXISTE DÉJÀ DANS L'APP, ET ELLE ATTEND UNE RÉPONSE. `flReveilQuestion`
-      demande après chaque nuit mesurée si le réveil était LIBRE, et
-      `flReveilRepondre` range la réponse dans `reveils`. Au 2 septembre 2026
-      cette clé est ABSENTE de la base de Dino : zéro nuit répondue. La Voie A
-      du document (75e centile des nuits libres, minimum 5) n'attend donc pas
-      du code — elle attend des réponses. La Voie B (le coude durée → état du
-      lendemain) demande 60 nuits ; on en a 10 depuis que le RMSSD est homogène.
-
-      ⚠️ ET LE BESOIN PASSE DÉJÀ LE BANC WHOOP : 29,4 min d'écart moyen sur
-      27 nuits pour 30 de tolérance, biais −18,6. Le mécanisme est grossier ;
-      le chiffre qu'il produit ne l'est pas.
-
-      LA VRAIE SORTIE EST ÉCRITE AILLEURS. `CONCEPTION-BESOIN-SOMMEIL.md` le dit
-      dès sa première page : le besoin ne se calcule pas, il se mesure — et
-      `flBesoinSommeil()` rend encore « valeur par défaut » pour Dino, c'est-à-
-      dire les 8 h de la National Sleep Foundation appliquées à quelqu'un dont
-      les nuits mesurées font 6 h 30. Tant que ce protocole n'a pas tourné, tout
-      ce qui suit corrige une base qui n'est pas la sienne. */
-   var dette=Math.min(75,Math.round(d*0.35));
+      […] (pavé complet : git show 708a8865:FLINT/web/index.html, flBesoinNuitDuJour) */
+   /* ═══ 26 nov. 2026 — UN BESOIN QU'UN ÊTRE HUMAIN PEUT DORMIR ═══════════════
+      Dino : « le besoin est calculé, mais il y a personne qui donne 9h50 […] un
+      truc plus réaliste, bien plus fondé ». L'ancienne formule ajoutait à la base
+      une dette CUMULÉE sur 14 nuits (plafond 75, collé 28 nuits sur 28) et
+      3,2 min par point d'effort (55 au plus) : 480 + 75 + 35 = 9 h 50 un jour
+      ordinaire, 10 h 10 un jour dur — une prescription que personne ne suit.
+      CE QUI LA REMPLACE, terme par terme :
+      · LA DETTE S'AMORTIT (CONCEPTION-BESOIN-SOMMEIL.md §6) : dette = 0,85 × dette
+        de la veille + (base − dormi), jamais négative, nuit après nuit en ordre
+        chronologique. Demi-vie ≈ 4 nuits ; une nuit longue la fait baisser.
+      · ON NE PRESCRIT QU'UN RATTRAPAGE : un cinquième de la dette, 45 min au plus.
+        La récupération après restriction est partielle et lente (Banks 2010,
+        Belenky 2003) : on ne rend pas 3 h en une nuit, et les consignes de
+        rattrapage parlent de 30 à 60 min de plus par nuit. C'est ce qui évite le
+        besoin constant à 600 que la §6 seule donnait (v2164) : la dette peut être
+        haute, la nuit prescrite reste dormable.
+      · L'EFFORT NE COMPTE QU'AU-DESSUS D'UNE JOURNÉE ORDINAIRE : rien jusqu'à 10/20,
+        puis 2,5 min par point, 25 min au plus (une journée à 20/20). Les
+        recommandations aux sportifs (8 à 10 h au total) tiennent déjà dans la base
+        et le rattrapage.
+      · LE TOUT PLAFONNÉ À BASE + 1 H : avec la base adulte (8 h), jamais plus de 9 h.
+      Le besoin reste le dénominateur de la note de sommeil (un seul besoin, v1769),
+      et WHOOP reste une référence, pas une vérité : son besoin moyen (609 min) n'est
+      plus une cible. */
+   var dette=Math.min(45,Math.round(d*0.2));
    /* v2048 — L'EFFORT DE LA VEILLE : la nuit rangée au jour K répare K−1 ; lire
       loadStrain(K) faisait GRANDIR le besoin d'une nuit finie toute la journée
       (mesuré : 79 au réveil → 73 le soir). Définition WHOOP : besoin arrêté au
@@ -31994,17 +31994,17 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
    _dv.setDate(_dv.getDate()-1);
    var _kv=_dv.getFullYear()+'-'+(_dv.getMonth()+1)+'-'+_dv.getDate();
    var st=0; try{st=(typeof loadStrain==='function')?loadStrain(_kv):0;}catch(e){}
-   var effort=Math.min(55,Math.round((+st||0)*3.2)); var sieste=(typeof flSommeilSiesteVeille==='function')?flSommeilSiesteVeille(_kv):0; /* 7 sept. 2026 — la sieste de la veille (K−1, comme l'effort) crédite la nuit minute pour minute, jamais la dette : règle publique WHOOP, flint-sommeil.js, tests/test-credit-sieste.js */
-   var min=Math.max(base,Math.min(base+120,base+dette+effort)); if(sieste>0)min=Math.max(240,min-sieste); /* plancher 4 h */
+   var effort=Math.max(0,Math.min(25,Math.round(((+st||0)-10)*2.5))); var sieste=(typeof flSommeilSiesteVeille==='function')?flSommeilSiesteVeille(_kv):0; /* 7 sept. 2026 — la sieste de la veille (K−1, comme l'effort) crédite la nuit minute pour minute, jamais la dette : règle publique WHOOP, flint-sommeil.js, tests/test-credit-sieste.js */
+   var min=Math.max(base,Math.min(base+60,base+dette+effort)); if(sieste>0)min=Math.max(240,min-sieste); /* plancher 4 h */
    /* v2137 — LA PHRASE DISAIT CE QUE LE CALCUL NE FAIT PLUS. « ajusté à ta
       dette et à ta charge » promettait deux termes vivants ; la dette est au
       plafond 28 nuits sur 28 (voir le pavé plus haut), donc seule la charge
       bouge. `detteBrute` et `plafonne` sortent avec le reste : un écran, un
       banc ou un rejeu peuvent enfin VOIR la saturation au lieu de la déduire. */
-   var _sature=(Math.round(d*0.35)>75);
+   var _sature=(Math.round(d*0.2)>45);
    return {min:min,base:base,dette:dette,effort:effort,sieste:sieste,nuits:n,
-           detteBrute:Math.round(d*0.35),plafonne:_sature,
-           src:(_sature?'ajusté à ta charge — ta dette est au plafond'
+           detteBrute:Math.round(d*0.2),plafonne:_sature,dettePleine:Math.round(d),
+           src:(_sature?'ajusté à ta charge — rattrapage au maximum (45 min)'
                        :'ajusté à ta dette et à ta charge')+(sieste>0?' — sieste de la veille déduite ('+sieste+' min)':'')};
   }catch(e){return {min:480,base:480,dette:0,effort:0,src:'valeur par défaut'};}};
 
