@@ -24,7 +24,8 @@ for (const k of ['COACH_EXIGE_SIGNATURE', 'UPSTASH_REDIS_REST_URL', 'COACH_V2', 
                  'COACH_PRECHARGE', 'COACH_COMPACTION', 'COACH_MODELE', 'COACH_EFFORT', 'COACH_CLAUDE_SECOURS',
                  'GEMINI_API_KEY', 'ANTHROPIC_API_KEY_2']) delete process.env[k];
 const CLE = 'sk-ant-cle-de-banc-0000';
-function claudeAllume() { process.env.COACH_FOURNISSEUR = 'anthropic'; process.env.ANTHROPIC_API_KEY = CLE; }
+// Opus épinglé : ce banc exerce aussi le secours serveur, qui n'existe que pour Opus (le défaut est Haiku depuis le 1er déc.).
+function claudeAllume() { process.env.COACH_FOURNISSEUR = 'anthropic'; process.env.ANTHROPIC_API_KEY = CLE; process.env.COACH_MODELE = 'claude-opus-5-5'; }
 claudeAllume();
 
 const vraiFetch = global.fetch;
@@ -147,11 +148,11 @@ console.log('\n═══ ① LA VARIABLE DÉCIDE, ET SEULEMENT ELLE ═══');
   v('COACH_FOURNISSEUR=gemini ou autre chose : null', CL.configClaude({ COACH_FOURNISSEUR: 'gemini' }) === null
     && CL.configClaude({ COACH_FOURNISSEUR: 'Anthropic' }) === null);
   const c = CL.configClaude({ COACH_FOURNISSEUR: 'anthropic', ANTHROPIC_API_KEY: 'x' });
-  v('anthropic : claude-opus-5-5, effort medium POSÉ, secours serveur', c && c.modele === 'claude-opus-5-5' && c.effort === 'medium' && c.secours === true, JSON.stringify(c));
+  v('anthropic : claude-haiku-5-5 par défaut (décision du 1er déc.), effort medium POSÉ', c && c.modele === 'claude-haiku-5-5' && c.effort === 'medium', JSON.stringify(c));
   const c2 = CL.configClaude({ COACH_FOURNISSEUR: 'anthropic', COACH_MODELE: 'claude-haiku-5-5', COACH_EFFORT: 'low' });
   v('COACH_MODELE et COACH_EFFORT lus ; un modèle sans secours serveur n\'en demande pas', c2.modele === 'claude-haiku-5-5' && c2.effort === 'low' && c2.secours === false);
   const c3 = CL.configClaude({ COACH_FOURNISSEUR: 'anthropic', COACH_MODELE: 'claude opus; rm', COACH_EFFORT: 'énorme' });
-  v('un modèle ou un effort illisible retombe sur les défauts', c3.modele === 'claude-opus-5-5' && c3.effort === 'medium');
+  v('un modèle ou un effort illisible retombe sur les défauts', c3.modele === 'claude-haiku-5-5' && c3.effort === 'medium');
   v('COACH_CLAUDE_SECOURS=0 coupe le secours', CL.configClaude({ COACH_FOURNISSEUR: 'anthropic', COACH_CLAUDE_SECOURS: '0' }).secours === false);
 
   delete process.env.ANTHROPIC_API_KEY;

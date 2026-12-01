@@ -23,7 +23,8 @@ const { LIBELLES } = require('./_coach-tools');
 const { configClaude, versMessagesClaude, corpsClaude, appelerClaude, ouvrirClaudeFlux, evenementsClaude,
         assembleur, lireMessage, tourModeleOutils, usageJournal } = require('./_coach-claude');
 const { libelleAppel, etapesDesAppels, libellesDuTour, libelleRedaction, extraireBlocs,
-        partieSureBlocs } = require('./_coach-v3');
+        partieSureBlocs, BLOCS_MAX } = require('./_coach-v3');
+const { marquesEnEtudes, partieSureMarques } = require('./_coach-visuel');
 
 const TOURS_OUTILS_APP = 4;
 
@@ -86,6 +87,11 @@ function appelsLus(contents) {
   return lus;
 }
 
+// 1er déc. 2026 — GEMINI EN SECOURS. Toutes les clés Claude disent « plus de crédit » (les 200 $ du mois de
+// Félix épuisés) AVANT qu'un octet soit écrit : rien n'est répondu ici, coach.js rejoue la question sur Gemini
+// (`ctx.repliGemini`, posé seulement au début d'une question et si GEMINI_API_KEY existe).
+const REPLI_GEMINI = Object.freeze({ repliGemini: true });
+
 /**
  * ctx : celui de coach.js, plus `prefixe`, `queue`, `outils`, `prepContents`,
  * `toursPris`, `flux`, `capEtapes`, `contents`.
@@ -129,13 +135,23 @@ async function repondreClaude(ctx, aides) {
     // Retenir/Suites), puis `extraireMeta` fait ce qu'il fait pour Gemini.
     // Un message anodin n'a jamais de bloc, même si le modèle en écrit un.
     const b = extraireBlocs(brut);
-    const { texte, suites, retenir } = extraireMeta(b.texte, meta);
+    const lu = extraireMeta(b.texte, meta);
+    const { suites, retenir } = lu;
+    let texte = lu.texte, blocs = anodin ? [] : b.blocs, marques = null;
+    // 1er déc. 2026 — forme visuelle : l'app ne lit pas `[[identifiant]]` ; une marque d'une vraie fiche devient
+    // sa carte « etude », une marque inventée part (et se compte au journal).
+    if (ctx.visuel) {
+      marques = marquesEnEtudes(texte, blocs, anodin ? 0 : BLOCS_MAX);
+      texte = marques.texte.trim();
+      blocs = anodin ? [] : marques.blocs;
+    }
     const o = corpsReponse({ texte, suites, retenir, version, gemini: n,
                              tourModele: { role: 'model', parts: [{ text: brut }] },
                              memo: memoFinal(ctx, texte) });
-    o.blocs = anodin ? [] : b.blocs;
+    o.blocs = blocs;
     o.fournisseur = 'anthropic';
-    return { corps: o, texte, suites, retenir, blocs: o.blocs, rejetes: anodin ? b.lignes : b.rejetes.length };
+    const j = marques && (marques.inventees || marques.converties) ? { marques: marques.converties, inventees: marques.inventees } : {};
+    return { corps: o, texte, suites, retenir, blocs: o.blocs, rejetes: anodin ? b.lignes : b.rejetes.length, j };
   };
 
   const corpsRefus = (n) => {
@@ -154,6 +170,10 @@ async function repondreClaude(ctx, aides) {
     // un délai dépassé ne se réessaie pas (_coach-claude.js).
     const r = await appelerClaude({ config: claude, corps, delaiMs: 40000, tentatives: 2 });
     const n = r.tentatives || 0;
+    if (!r.ok && r.creditEpuise && ctx.repliGemini) {
+      journal(req, 'claude-credit-epuise', t0, Object.assign({ repli: 'gemini', parcours: (r.parcours || []).join(' ') }, champs, { gemini: n }));
+      return REPLI_GEMINI;
+    }
     if (!r.ok) {
       journal(req, 'claude-indisponible', t0, Object.assign({ statut: r.status, parcours: (r.parcours || []).join(' ') }, champs, { gemini: n }));
       return res.status(502).json(erreur502(r, n));
@@ -176,7 +196,7 @@ async function repondreClaude(ctx, aides) {
     }
     const t = corpsTexte(lu.texte.trim(), n);
     journal(req, 'reponse', t0, Object.assign({ sortie: t.texte.length, suites: t.suites.length, retenir: t.retenir.length,
-                                                blocs: t.blocs.length, blocsRetires: t.rejetes, lang: langue }, champs, u, { gemini: n }));
+                                                blocs: t.blocs.length, blocsRetires: t.rejetes, lang: langue }, t.j, champs, u, { gemini: n }));
     return res.status(200).json(t.corps);
   }
 
@@ -187,6 +207,10 @@ async function repondreClaude(ctx, aides) {
   // et `fin.texte` fait foi.
   const o = await ouvrirClaudeFlux({ config: claude, corps, delaiMs: 28000, tentatives: 2 });
   let n = o.tentatives || 0;
+  if (!o.ok && o.creditEpuise && ctx.repliGemini) {
+    journal(req, 'claude-credit-epuise', t0, Object.assign({ repli: 'gemini', parcours: (o.parcours || []).join(' ') }, champs, { gemini: n }));
+    return REPLI_GEMINI;
+  }
   if (!o.ok) {
     journal(req, 'flux-indisponible', t0, Object.assign({ statut: o.status, parcours: (o.parcours || []).join(' ') }, champs, { gemini: n }));
     return res.status(502).json(erreur502(o, n));
@@ -233,7 +257,8 @@ async function repondreClaude(ctx, aides) {
         if (asm.aOutil()) continue;
         const brut = asm.texte();
         if (!relache) { if (brut.indexOf('\n') < 0) continue; relache = true; }
-        const sur = partieSureMeta(partieSureBlocs(brut), meta);
+        let sur = partieSureMeta(partieSureBlocs(brut), meta);
+        if (ctx.visuel) sur = partieSureMarques(sur);
         if (sur.length > emis) { envoyer({ d: sur.slice(emis) }); emis = sur.length; }
       }
     } catch (e) {
@@ -273,11 +298,11 @@ async function repondreClaude(ctx, aides) {
     }
     const t = corpsTexte(lu.texte.trim(), n);
     journal(req, 'flux-reponse', t0, Object.assign({ sortie: t.texte.length, suites: t.suites.length, retenir: t.retenir.length,
-                                                     blocs: t.blocs.length, blocsRetires: t.rejetes, lang: langue }, champs, u, { gemini: n }));
+                                                     blocs: t.blocs.length, blocsRetires: t.rejetes, lang: langue }, t.j, champs, u, { gemini: n }));
     if (t.texte.length > emis) envoyer({ d: t.texte.slice(emis) });
     envoyer({ fin: t.corps });
     return res.end();
   }
 }
 
-module.exports = { repondreClaude, appelsLus, REFUS, BATTEMENT };
+module.exports = { repondreClaude, appelsLus, REFUS, BATTEMENT, REPLI_GEMINI };

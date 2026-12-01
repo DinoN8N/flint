@@ -31,6 +31,7 @@ const {
   MEMOIRE_V1, MEMOIRE_V2
 } = require('./_coach-manuel');
 const { PROMPT_V3, RAPPEL_V3 } = require('./_coach-v3');
+const { prefixeVisuel, RAPPEL_VISUEL, lireEcran, ligneEcran } = require('./_coach-visuel');
 
 // ═══ 22 sept. 2026 — LA LANGUE DE LA RÉPONSE ═══════════════════════════════
 //
@@ -174,11 +175,15 @@ const PREFIXES = Object.freeze({ v1: batirPrefixe('v1'), v2: batirPrefixe('v2') 
 // suivi d'un bloc fixe (outils au plus juste, blocs visuels). Les préfixes
 // d'au-dessus ne changent pas d'un octet : Gemini continue de les recevoir.
 const PREFIXES_V3 = Object.freeze({ v1: PREFIXES.v1 + '\n\n' + PROMPT_V3, v2: PREFIXES.v2 + '\n\n' + PROMPT_V3 });
+// 1er déc. 2026 — LA FORME VISUELLE (Claude + app qui envoie `ecran`) : un dessin et une phrase, les études, les
+// cinq blocs croisés. Fixe aussi, donc en cache (_coach-visuel.js).
+const PREFIXES_VISUEL = Object.freeze({ v1: prefixeVisuel(PREFIXES_V3.v1), v2: prefixeVisuel(PREFIXES_V3.v2) });
 
 // Table fermée, comme LANGUES : tout ce qui n'est pas « v2 » est v1, le mode
 // de l'app installée.
 function modeDe(m) { return m === 'v2' ? 'v2' : 'v1'; }
-function prefixeStatique(mode, opts) { return (opts && opts.v3 === true ? PREFIXES_V3 : PREFIXES)[modeDe(mode)]; }
+function tablePrefixes(o) { return o && o.v3 === true ? (o.visuel === true ? PREFIXES_VISUEL : PREFIXES_V3) : PREFIXES; }
+function prefixeStatique(mode, opts) { return tablePrefixes(opts)[modeDe(mode)]; }
 
 // ─── LA QUEUE ────────────────────────────────────────────────────────────────
 
@@ -252,6 +257,10 @@ MÉMOIRE — fin des faits confiés, listés du plus RÉCENT (en haut) au plus a
   if (b.anodin === true) {
     parts.push("MESSAGE ANODIN (merci, salut, ok) : une ou deux phrases, sans titre ni outil ; garde la ligne « Suites : ».");
   }
+  // 1er déc. 2026 — l'écran d'où part la question (`body.ecran`, app du 30 nov.) : « pourquoi ce chiffre est
+  // bas ? » se comprend sans le nommer. Absent (app plus ancienne, ou valeur refusée) : rien, à l'octet.
+  const ecran = lireEcran(b.ecran);
+  if (ecran) parts.push(ligneEcran(ecran));
   if (donnees) parts.push(donnees);
   // Le briefing de l'app installée décrit le jour de la PASTILLE, pas
   // forcément aujourd'hui : on le dit, pour que le modèle ne le prenne pas
@@ -268,6 +277,8 @@ MÉMOIRE — fin des faits confiés, listés du plus RÉCENT (en haut) au plus a
   if (chiffre) {
     parts.push(rappelChiffre(chiffre));
     if (b.v3 === true) parts.push(RAPPEL_V3);
+  } else if (b.anodin !== true && b.visuel === true) {
+    parts.push(RAPPEL_VISUEL);
   } else if (b.anodin !== true) {
     parts.push(`RAPPEL AVANT D'ÉCRIRE : ligne 1 = le VERDICT, une phrase en **gras** avec le chiffre qui compte ; puis UN titre « ## ${T.pourquoi} » ou « ## ${T.detail} » et ses puces ; puis « ## ${T.aFaire} » (sauf question simple) ; une seule phrase _soulignée_ ; « Suites : » en dernière ligne. Une activité que la personne a nommée garde SON nom (« ton foot d'hier »), même si le bracelet l'a nommée autrement.`);
     // Coach v3 seulement (`blocs.v3`, posé par promptSysteme({ v3: true })).
@@ -286,7 +297,9 @@ function promptSysteme(args) {
   if (blocs.faits == null && a.memoireTexte != null) blocs.faits = a.memoireTexte;
   // `v3` ne vient que de l'argument, jamais des blocs d'un appelant.
   blocs.v3 = a.v3 === true;
-  return (a.v3 === true ? PREFIXES_V3 : PREFIXES)[mode] + '\n\n' + queueVariable({ ton: a.ton, langue: a.langue, blocs });
+  // `visuel` aussi, et seulement avec `v3`.
+  blocs.visuel = blocs.v3 && a.visuel === true;
+  return tablePrefixes({ v3: blocs.v3, visuel: blocs.visuel })[mode] + '\n\n' + queueVariable({ ton: a.ton, langue: a.langue, blocs });
 }
 
 module.exports = { promptSysteme, prefixeStatique, TONS, LANGUES, TITRES, lireChiffre };

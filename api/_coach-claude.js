@@ -45,7 +45,9 @@ const { estTourQuestion } = require('./_coach-histoire');
 
 const URL_MESSAGES = 'https://api.anthropic.com/v1/messages';
 const VERSION_API = '2026-10-21';
-const MODELE_DEFAUT = 'claude-opus-5-5';
+// 1er déc. 2026 — Félix : Haiku 5.5 par défaut (banc du 30 nov., 16 questions : 0,2 centime et 8 s par question,
+// aucune étude inventée), Sonnet 5.5 pour les demandes lourdes, pas Opus. COACH_MODELE le change sans redéployer.
+const MODELE_DEFAUT = 'claude-haiku-5-5';
 const BETA_SECOURS = 'server-side-fallback-2026-07-01';
 const BETA_LIAISON = 'thinking-binding-controls-2026-08-01';
 // Les modèles qui acceptent `fallbacks: "default"` (documentation du 3 nov.).

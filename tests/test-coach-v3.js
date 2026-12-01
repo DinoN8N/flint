@@ -162,7 +162,7 @@ console.log('\n═══ ⑥ LE SCHÉMA DOCUMENTÉ ET LE VALIDATEUR DISENT LA M�
 {
   const branches = V3.BLOCS_SCHEMA.items.oneOf;
   const types = branches.map((b) => b.properties.type.const);
-  v('six types, les mêmes des deux côtés', JSON.stringify(types.slice().sort()) === JSON.stringify(Object.keys(V3.CLES_PERMISES).sort()), types.join(','));
+  v('onze types (six + les cinq croisés du 1er déc.), les mêmes des deux côtés', types.length === 11 && JSON.stringify(types.slice().sort()) === JSON.stringify(Object.keys(V3.CLES_PERMISES).sort()), types.join(','));
   const ecarts = branches.filter((b) => JSON.stringify(Object.keys(b.properties).sort()) !== JSON.stringify(V3.CLES_PERMISES[b.properties.type.const].slice().sort()));
   v('chaque branche permet exactement les clés du validateur', ecarts.length === 0, ecarts.map((b) => b.properties.type.const).join(','));
   v('additionalProperties: false partout', branches.every((b) => b.additionalProperties === false));
@@ -210,7 +210,9 @@ console.log('\n═══ ⑧ LE PROMPT V3 NE TOUCHE PAS LE PROMPT GEMINI ══�
     const anodin = promptSysteme({ ton: 'aucun', langue: 'fr', mode: m, v3: true, blocs: { anodin: true } });
     v(m + ' : message anodin, pas de rappel des blocs', !anodin.includes(V3.RAPPEL_V3));
   }
-  v('le prompt v3 cite chaque type et chaque métrique du catalogue', Object.keys(V3.CLES_PERMISES).every((t) => V3.PROMPT_V3.includes('"type":"' + t + '"'))
+  // 1er déc. 2026 — les cinq blocs croisés sont annoncés par BLOCS_CROISES (forme visuelle), pas par PROMPT_V3.
+  const { BLOCS_CROISES } = require(path.join(__dirname, '..', 'api', '_coach-visuel.js'));
+  v('le prompt v3 (+ les blocs croisés) cite chaque type et chaque métrique du catalogue', Object.keys(V3.CLES_PERMISES).every((t) => (V3.PROMPT_V3 + BLOCS_CROISES).includes('"type":"' + t + '"'))
     && V3.METRIQUES_BLOCS.every((m) => V3.PROMPT_V3.includes(m)));
   v('le prompt v3 n\'interpole rien (préfixe fixe, cache)', !/\$\{/.test(V3.PROMPT_V3));
 }

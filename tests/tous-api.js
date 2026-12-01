@@ -33,6 +33,7 @@ const BANCS = [
   ['test-coach-or-gemini.js', 'le Coach sans COACH_FOURNISSEUR : Gemini à l\'octet contre le code d\'avant Claude'],
   ['test-coach-chiffre.js',   '« touche un chiffre » : trois phrases, table fermée, préfixe du cache intact'],
   ['test-coach-battement.js', 'le flux du Coach sur Claude bat toutes les 15 s pendant que le modèle réfléchit (l\'app abandonne à 45 s de silence)'],
+  ['test-coach-visuel.js',    'la forme visuelle (app avec `ecran`) : textes de Félix, études, cinq blocs, getSleepWeightLink ; Gemini en secours'],
 ];
 
 let rouges = 0;

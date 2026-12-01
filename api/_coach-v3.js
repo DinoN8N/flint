@@ -159,6 +159,9 @@ function decrireAppel(nom, args, langue) {
         'your training load (7 days vs 4 weeks)', 'tu carga de entrenamiento (7 días frente a 4 semanas)') };
     case 'getNutritionToday':
       return { verbe: 'lecture', objet: O("tes repas d'aujourd'hui", "today's meals", 'tus comidas de hoy') };
+    case 'getSleepWeightLink':
+      return { verbe: 'lecture', objet: O('ton sommeil face à ton poids (90 jours)',
+        'your sleep against your weight (90 days)', 'tu sueño frente a tu peso (90 días)') };
     case 'getCoachPreferences':
       return { verbe: 'lecture', objet: O('ton style de coach', 'your coaching style', 'tu estilo de coach') };
     case 'getUserProfile':
@@ -273,6 +276,10 @@ const METRIQUES_BLOCS = ['recup', 'vfc', 'fcRepos', 'dormi', 'scoreSommeil', 'de
   'kcalMangees', 'balance', 'pas', 'poids', 'stress', 'resp', 'temp', 'spo2Bas'];
 const JOURS_SERIE = [7, 30, 90];
 const BLOCS_MAX = 2;
+// `lien` : ce qu'on peut prendre pour cause, la table de l'app (BlocCoach.causes, FLINT/BlocsCoach.swift).
+const CAUSES_LIEN = ['dormi', 'scoreSommeil', 'effort', 'pas', 'kcalMangees', 'stress'];
+// `etude` : seulement une fiche de la bibliothèque (une fiche inventée ne se dessine pas).
+const FICHES_ETUDE = new Set(require('./_coach-preuves.json').fiches.map((f) => f.id));
 
 // Le schéma, en JSON Schema : c'est ce qui est documenté pour l'app, et le
 // banc vérifie que le validateur ci-dessous en suit chaque branche.
@@ -300,7 +307,21 @@ const BLOCS_SCHEMA = {
     { type: 'object', additionalProperties: false, required: ['type', 'titre', 'etapes'], properties: {
       type: { const: 'etapes' }, titre: texteSchema(60),
       etapes: { type: 'array', minItems: 2, maxItems: 5, items: { type: 'object', additionalProperties: false,
-        required: ['titre', 'texte'], properties: { titre: texteSchema(40), texte: texteSchema(160) } } } } }
+        required: ['titre', 'texte'], properties: { titre: texteSchema(40), texte: texteSchema(160) } } } } },
+    // 1er déc. 2026 — les cinq blocs croisés (FLINT/CoachVisuels.swift), annoncés par la forme visuelle (_coach-visuel.js).
+    { type: 'object', additionalProperties: false, required: ['type', 'a', 'b', 'jours'], properties: {
+      type: { const: 'parallele' }, a: { enum: METRIQUES_BLOCS }, b: { enum: METRIQUES_BLOCS }, jours: { enum: [30, 90] },
+      titre: texteSchema(60) }, description: 'a différent de b' },
+    { type: 'object', additionalProperties: false, required: ['type', 'cause', 'effet'], properties: {
+      type: { const: 'lien' }, cause: { enum: CAUSES_LIEN }, effet: { enum: METRIQUES_BLOCS }, titre: texteSchema(60) },
+      description: 'cause différente de effet' },
+    { type: 'object', additionalProperties: false, required: ['type'], properties: {
+      type: { const: 'semaine' }, titre: texteSchema(60) } },
+    { type: 'object', additionalProperties: false, required: ['type'], properties: {
+      type: { const: 'assiette' }, jour: jourSchema, titre: texteSchema(60) } },
+    { type: 'object', additionalProperties: false, required: ['type', 'fiche'], properties: {
+      type: { const: 'etude' }, fiche: { type: 'string', pattern: '^[a-z0-9]{3,40}$' }, titre: texteSchema(60) },
+      description: 'une fiche de _coach-preuves.json' }
   ] }
 };
 
@@ -310,7 +331,12 @@ const CLES_PERMISES = {
   seance: ['type', 'jour', 'date', 'id', 'debut', 'titre'],
   zones: ['type', 'portee', 'jour', 'date', 'id', 'debut', 'titre'],
   nuit: ['type', 'jour', 'date', 'titre'],
-  etapes: ['type', 'titre', 'etapes']
+  etapes: ['type', 'titre', 'etapes'],
+  parallele: ['type', 'a', 'b', 'jours', 'titre'],
+  lien: ['type', 'cause', 'effet', 'titre'],
+  semaine: ['type', 'titre'],
+  assiette: ['type', 'jour', 'titre'],
+  etude: ['type', 'fiche', 'titre']
 };
 
 /** Un texte de bloc : une ligne, sans chiffre (de n'importe quelle écriture),
@@ -391,6 +417,27 @@ function validerBloc(b) {
       o.etapes = etapes;
       break;
     }
+    case 'parallele':
+      if (!METRIQUES_BLOCS.includes(b.a) || !METRIQUES_BLOCS.includes(b.b)) return { raison: 'métrique inconnue' };
+      if (b.a === b.b) return { raison: 'deux fois la même métrique' };
+      if (b.jours !== 30 && b.jours !== 90) return { raison: 'période hors catalogue' };
+      o.a = b.a; o.b = b.b; o.jours = b.jours;
+      break;
+    case 'lien':
+      if (!CAUSES_LIEN.includes(b.cause)) return { raison: 'cause hors catalogue' };
+      if (!METRIQUES_BLOCS.includes(b.effet)) return { raison: 'métrique inconnue' };
+      if (b.cause === b.effet) return { raison: 'cause = effet' };
+      o.cause = b.cause; o.effet = b.effet;
+      break;
+    case 'semaine':
+      break;
+    case 'assiette':
+      if (b.jour !== undefined) { if (!estJour(b.jour)) return { raison: 'jour hors bornes' }; o.jour = b.jour; }
+      break;
+    case 'etude':
+      if (typeof b.fiche !== 'string' || !FICHES_ETUDE.has(b.fiche)) return { raison: 'fiche inconnue' };
+      o.fiche = b.fiche;
+      break;
     default:
       return { raison: 'type inconnu' };
   }
@@ -515,6 +562,6 @@ const RAPPEL_V3 = "BLOCS : 0 à 2, seulement s'ils prouvent ta réponse ; une li
 
 module.exports = {
   decrireAppel, libelleAppel, etapesDesAppels, libellesDuTour, libelleRedaction,
-  METRIQUES_BLOCS, BLOCS_MAX, BLOCS_SCHEMA, CLES_PERMISES, validerBloc, validerBlocs, extraireBlocs, partieSureBlocs,
+  METRIQUES_BLOCS, BLOCS_MAX, CAUSES_LIEN, BLOCS_SCHEMA, CLES_PERMISES, validerBloc, validerBlocs, extraireBlocs, partieSureBlocs,
   PROMPT_V3, RAPPEL_V3
 };
