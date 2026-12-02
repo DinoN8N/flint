@@ -314,7 +314,7 @@ window.flEstMuscuDeclaree = function (s) {
 window._flMuscuMemo = window._flMuscuMemo || {};
 /* Le pouls de chaque minute de la journée K, et la borne du repos éveillé. */
 window.flMuscuPoulsEtRepos = function (k) {
-  var hr = {}, bas = null;
+  var hr = {}, bas = null, rampe = null;
   try {
     var pts = (typeof flPtsEveil === 'function') ? (flPtsEveil(k) || []) : [];
     for (var i = 0; i < pts.length; i++) { var q = Math.ceil(pts[i][0]); if (!(hr[q] >= pts[i][1])) hr[q] = pts[i][1]; }
@@ -323,8 +323,19 @@ window.flMuscuPoulsEtRepos = function (k) {
     var fm = (typeof flFcMax === 'function') ? flFcMax() : null;
     var be = (rep > 0 && fm && fm.v && typeof flRampeBornes === 'function') ? flRampeBornes(fm.v, rep) : null;
     bas = be ? be.bas : (rep > 0 ? rep + 10 : null);
+    /* 2 déc. 2026 — LE PLANCHER MONTE AVEC LE CŒUR. Dino, « Musculation » 15:36 → 16:16, resté assis (pouls 55-100,
+       moyenne 81) : tout comptait 3,3 kcal/min parce que le cœur dépassait le repos éveillé (≈ 58). Assis éveillé,
+       un cœur à 75-85 est un cœur au repos de JOUR. Le plancher passe donc par une rampe : rien sous repos + 20 % de
+       la réserve (≈ 77 chez Dino), le plancher entier à repos + 45 % (≈ 115), linéaire entre les deux. */
+    if (be) { rampe = { zero: rep + 0.20 * be.reserve, plein: rep + 0.45 * be.reserve }; }
   } catch (e) {}
-  return { hr: hr, bas: bas };
+  return { hr: hr, bas: bas, rampe: rampe };
+};
+/* La part du plancher muscu pour une minute à ce pouls (1 sans rampe connue : l'ancienne règle). */
+window.flPartPlancherMuscu = function (pr, v) {
+  if (!(v >= pr.bas)) return 0;
+  var r = pr.rampe; if (!r || !(r.plein > r.zero)) return 1;
+  return Math.max(0, Math.min(1, (v - r.zero) / (r.plein - r.zero)));
 };
 window.flKcalMuscuPlancher = function (k, s, debut, fin) {
   try {
@@ -345,7 +356,7 @@ window.flKcalMuscuPlancher = function (k, s, debut, fin) {
       for (var q = Math.round(sm); q < Math.round(sm + du); q++) {
         if (pm.src[q] === 'cardio') { tot += pm.kc[q]; n++; }
         else if (pm.src[q] === 'mouvement' || pm.vu[q]) {
-          tot += (pr.hr[q] >= pr.bas) ? Math.max(pm.kc[q] || 0, pl) : (pm.kc[q] || 0); n++;
+          tot += Math.max(pm.kc[q] || 0, pl * window.flPartPlancherMuscu(pr, pr.hr[q])); n++;
         }
       }
       r = n ? Math.round(tot) : null;
@@ -367,8 +378,8 @@ window.flPlancherMuscuJour = function (sx, deb, dur, couvert, enZone, cardioMin,
       var c = ((q % 1440) + 1440) % 1440;
       if (!couvert[c] || enZone[c] || !(pr.hr[q] >= pr.bas)) continue;
       if (ps.length && typeof window.flEnPause === 'function' && window.flEnPause(q, ps)) continue;
-      var avant = cardioMin[c] || 0;
-      if (pl > avant) { plus += pl - avant; if (typeof ajout === 'function') ajout(q, 1, pl - avant); cardioMin[c] = pl; }
+      var avant = cardioMin[c] || 0, plq = pl * window.flPartPlancherMuscu(pr, pr.hr[q]);
+      if (plq > avant) { plus += plq - avant; if (typeof ajout === 'function') ajout(q, 1, plq - avant); cardioMin[c] = plq; }
     }
     return plus;
   } catch (e) { return 0; }

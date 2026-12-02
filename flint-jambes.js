@@ -246,7 +246,7 @@ window.flJambesLigneEtat=function(l){
    couleur est portée par la pastille, jamais par le point. */
 window.flJambesHTML=function(t,veille){
  if(!t||t.etat==='absent')return '';
- var TONE=(typeof REC_TONE==='object'&&REC_TONE)||{good:['#2E7D4F','#EAF4EE','#3FB57A'],warn:['#9A6500','#FBF1DD','#E0922A'],bad:['#B23A22','#FBEAE6','#CF4631'],neutre:['#6B7280','#F1F2F4','#9AA1AC']};
+ var TONE=(typeof REC_TONE==='object'&&REC_TONE)||{good:['#2E7D4F','#EAF4EE','#2EE05C'],warn:['#9A6500','#FBF1DD','#FF9500'],bad:['#B23A22','#FBEAE6','#CF4631'],neutre:['#6B7280','#F1F2F4','#9AA1AC']};
  var head='<div class="hm-hd">Tes jambes'+(t.hier?' <span style="font-size:12px;font-weight:700;color:#8A857D;margin-left:6px">hier</span>':'')+'</div>';
  var phrase=window.flJambesPhrase(t,veille);
  if(t.etat==='insuffisant'||t.etat==='sansNormale'){
