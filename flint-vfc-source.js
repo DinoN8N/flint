@@ -1108,7 +1108,7 @@ window.flVfcTrouLong = function (mins, am, bm) {
 
    Banc : tests/test-vfc-montre.js. */
 window.FL_VFC_MONTRE = {
-  LOGICIEL: [2, 3, 7], METH: 'h1',
+  LOGICIEL: [2, 3, 7], METH: 'h1', METH_M5: 'm5',   /* 2 déc. 2026 — m5 : la médiane des tranches de 5 min, servie (voir `flVfcMed5Nuit`) */
   MINI: 3, VMIN: 5, VMAX: 250, APRES: 60,          /* la mesure : 3 valeurs de 5 à 250 ms, jusqu'à 60 min après le réveil */
   AVANT: 7, RATTRAPAGE: 1, SIGNATURE: 110,         /* la version : 7 jours en arrière, UN jour de rattrapage (relecture du 21 nov. : sept laissaient entrer des nuits de l'ancien logiciel), signature ≤ 110 ms */
   FEN: 30, MINI_REPERE: 2, FERME: 8, A_PRIORI: 0.13, A_PRIORI_N: 8, NUIT_MIN: 240,   /* FERME : une étiquette (« provisoire » en dessous), pas un calcul */
@@ -1265,6 +1265,133 @@ window.flVfcPonderee = function (w, H) {
   } catch (e) { return null; }
 };
 
+/* ═══ 1er déc. 2026 — LA MÉDIANE DES TRANCHES DE 5 MINUTES, RELEVÉE EN SILENCE ═══════════════════════════════
+   Dino : calibrer la récup sur WHOOP « une bonne fois pour toutes ». Mesuré sur les nuits du 25 nov. au 1er déc.
+   (6 nuits appariées à WHOOP, R-R du bracelet 2.3.7) : la VFC servie (moyenne des heures du bracelet) suit WHOOP
+   à r 0,47 et bouge deux fois moins ; nos battements regroupés par tranches de 5 min (minutes d'éveil exclues,
+   20 paires au moins par tranche) puis leur MÉDIANE suivent WHOOP à r 0,72. Six nuits ne suffisent pas pour
+   changer la source, et les R-R (`rrH`) ne vivent que sept jours dans la base : on ne peut pas rejouer le passé.
+   Donc ce chiffre est seulement NOTÉ chaque nuit (`vfcNuit.vfcMed5` + la ligne de journal). RIEN NE LE LIT :
+   ni la VFC servie, ni le repère, ni la récupération. On tranchera sur 10 nuits ou plus contre un export WHOOP.
+   `r` : le résultat de `flRmssdNuit` (ses minutes `detail` portent `carres` et `paires`) ; `n` : la nuit. */
+window.flVfcMediane5 = function (r, n) {
+  try {
+    if (!r || !r.ok || !r.detail || !r.detail.length || !n || n.sleepStart == null) return null;
+    var a = new Date(n.sleepStart), am = a.getHours() * 60 + a.getMinutes();
+    if (typeof flNuitDuSoir === 'function' && flNuitDuSoir(n)) am = +n.bedMin;   /* même repère de minutes que `flRmssdNuit` */
+    var st = n.stages || [], F = {}, k;
+    r.detail.forEach(function (x) {
+      if (!x || !(x.paires > 0)) return;
+      var rel = ((x.min - am) % 1440 + 1440) % 1440;
+      for (var i = 0; i < st.length; i++) {
+        var g = st[i];
+        if (rel >= g.startMin && rel < g.startMin + g.durMin) { if (g.stage === 'awake') return; break; }
+      }
+      var f = F[Math.floor(rel / 5)] || (F[Math.floor(rel / 5)] = { c: 0, p: 0 });
+      f.c += x.carres; f.p += x.paires;
+    });
+    var v = [];
+    for (k in F) if (Object.prototype.hasOwnProperty.call(F, k) && F[k].p >= 20) v.push(Math.sqrt(F[k].c / F[k].p));
+    if (v.length < 6) return null;
+    v.sort(function (x, y) { return x - y; });
+    var m = v.length >> 1, med = (v.length % 2) ? v[m] : (v[m - 1] + v[m]) / 2;
+    return Math.round(med * 10) / 10;
+  } catch (e) { return null; }
+};
+
+/* ═══ 2 déc. 2026 — LA RÉCUPÉRATION LIT LA MÉDIANE DES TRANCHES DE 5 MINUTES ═══════════════════════════════════════
+   Dino : « vas-y » (bascule), après la comparaison du 2 déc. Rejoué avec le vrai code sur ses nuits (base de l'iPhone +
+   archives des battements), contre WHOOP, en écart à SA PROPRE habitude (14 nuits) :
+     · 9 nuits communes (bracelet 2.3.7, 21 nov. → 2 déc.) : médiane 5 min r 0,69, même sens 7/9 ; moyenne horaire du
+       bracelet (servie jusqu'ici) r 0,12, même sens 3/6 ; battements toute la nuit r 0,15 ;
+     · 19 nuits de médiane depuis le 30 oct. : r 0,60, même sens 11/16 ;
+     · matin du 2 déc. : WHOOP 73 ms (+10 % sur son habitude, récup 79) ; médiane 92,1 (+12 %) ; bracelet 64 (−4 %) → FLINT 58.
+   La médiane est servie pour une nuit Fitcare au bracelet 2.3.7, sous SA provenance (`montre|…|m5`) : le repère ne mélange
+   jamais son échelle (≈ 85 ms, celle de nos battements) avec celle de la moyenne horaire (≈ 67). Sans assez de tranches
+   (`flVfcMediane5` : 6 au moins), la moyenne horaire du bracelet sert comme avant, sous la sienne (`h1`).
+   Les battements (`rrH`) ne vivent que sept jours dans la base : la médiane est FIGÉE sur le résumé de la nuit
+   (`vfcNuit.vfcMed5`) dès qu'elle est calculée, pour survivre à la purge. Banc : tests/test-vfc-mediane5.js. */
+window.flVfcMed5Nuit = function (K, w, fz) {
+  try {
+    if (!w || !w.night) return null;
+    fz = fz || w.night.vfcNuit || null;
+    if (fz && fz.vfcMed5 != null && +fz.vfcMed5 > 0) return +fz.vfcMed5;
+    if (!(w.rrH && w.rrH.length)) return null;
+    var r = (typeof flRmssdNuit === 'function') ? flRmssdNuit(K) : null;
+    var m = window.flVfcMediane5(r, w.night);
+    if (m == null || !(m > 0)) return null;
+    /* figée sur un résumé qui existe déjà (nuit finie) ; une nuit en cours n'a pas encore de résumé */
+    if (fz && typeof fz === 'object' && w.night.vfcNuit === fz) {
+      fz.vfcMed5 = m;
+      if (typeof wSaveK === 'function') wSaveK(K);
+    }
+    return m;
+  } catch (e) { return null; }
+};
+/* ═══ 2 déc. 2026 — LE CHIFFRE AFFICHÉ GARDE L'ÉCHELLE D'AVANT ═══════════════════════════════════════════════════
+   Dino : « le chiffre qui sera affiché, il sera bon ? ». La médiane brute (≈ 85-95 ms chez lui) aurait fait sauter le
+   graphique de VFC (65 → 90) et s'écarter de WHOOP (92 contre 73 le 2 déc.). On la sert donc MULTIPLIÉE PAR UN FACTEUR
+   FIXE : le rapport des moyennes, sur les nuits qui ont les deux, entre la moyenne horaire du bracelet (l'échelle affichée
+   jusqu'ici) et la médiane. Un rapport et pas une droite : une droite des moindres carrés aplatirait la médiane vers la
+   moyenne horaire (r faible entre elles), donc écraserait le signal qu'on vient chercher. Le facteur est calculé UNE fois
+   (à la bascule) puis gardé (`flVfcEchelleM5`) : la récupération lit l'écart en logarithme à des nuits servies avec le
+   MÊME facteur, il s'annule — le score est celui de la médiane brute, au point près. 2 déc. chez Dino : 0,77 → 92,1 s'affiche 71
+   (WHOOP 73). Moins de 4 nuits en commun : facteur 1 (la médiane brute). */
+window.flVfcEchelleM5 = function () {
+  try {
+    var c = 'flVfcEchelleM5', brut = localStorage.getItem(c);
+    if (brut) { var f0 = JSON.parse(brut); if (f0 && +f0.f > 0) return +f0.f; }
+    var t = new Date(), sh = 0, sm = 0, n = 0;
+    for (var d = 1; d <= window.FL_VFC_MONTRE.FEN; d++) {
+      var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - d), k = x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate();
+      var w = flsbW(k), fz = w && w.night && w.night.vfcNuit;
+      if (!fz || fz.src !== 'montre' || fz.viaRR === true || (fz.m && fz.m !== window.FL_VFC_MONTRE.METH) || !(+fz.v > 0)) continue;
+      var m5 = window.flVfcMed5Nuit(k, w, fz); if (m5 == null) continue;
+      sh += +fz.v; sm += m5; n++;
+    }
+    var f = (n >= 4 && sm > 0) ? Math.round(sh / sm * 1000) / 1000 : 1;
+    if (!(f >= 0.3 && f <= 2)) f = 1;
+    localStorage.setItem(c, JSON.stringify({ f: f, n: n, jour: t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate() }));
+    return f;
+  } catch (e) { return 1; }
+};
+
+/* La purge des battements (`flPurgerIntervallesExpires`, index.html) appelle ceci AVANT de vider `rrH` : la médiane se fige
+   sur le résumé de la nuit (créé juste avant par `flFigerVfcNuit`). Vrai si elle a été écrite. */
+window.flVfcMed5AvantPurge = function (K) {
+  try {
+    var w = flsbW(K), fz = w && w.night && w.night.vfcNuit;
+    if (!fz || fz.vfcMed5 != null) return false;
+    return window.flVfcMed5Nuit(K, w, fz) != null;
+  } catch (e) { return false; }
+};
+/* Vrai quand la nuit de K peut se juger à la médiane : un Fitcare au bracelet 2.3.7. */
+window.flVfcNuitMed5 = function (K, w) {
+  try { return !!(w && w.night && flvmFitcare(w) && window.flVfcLogicielNuit(K, w).ok); } catch (e) { return false; }
+};
+/* LA BASCULE SE FAIT D'UN BLOC, QUAND L'HABITUDE EST MÛRE. Rejoué sur la base de Dino (moteur entier, 2 déc.) : avec
+   3 à 6 nuits de médiane, le repère est encore jeune (rampe (n − 2)/6, a priori 0,13) et la récupération ne gagnait rien
+   (1er déc. 74 → 67, WHOOP 92) ; avec 10 nuits, elle passe de 14 points d'écart moyen à WHOOP à 9, et de 4 matins sur 6
+   de la même couleur à 6 sur 6 (2 déc. : 54 → 72, WHOOP 79). Donc : tant qu'il y a moins de `FERME` (8) nuits de
+   médiane dans les `FEN` (30) jours qui finissent aujourd'hui, RIEN ne change à l'écran (la moyenne horaire sert, la
+   médiane se fige chaque nuit) ; à huit, TOUTES les nuits qui ont une médiane passent à la médiane, ensemble — une
+   bascule nuit par nuit laisserait le premier jour sans aucune nuit de même provenance dans son repère. */
+window.flVfcMed5Bascule = function () {
+  try {
+    var C = window.FL_VFC_MONTRE, t = new Date(), K0 = t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate();
+    var M = window._flMed5Bascule, maint = Date.now();
+    if (M && M.jour === K0 && (M.n >= C.FERME || maint - M.t < 300000)) return M.n >= C.FERME;
+    var n = 0;
+    for (var d = 0; d <= C.FEN; d++) {
+      var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - d), k = x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate();
+      var w = flsbW(k);
+      if (w && window.flVfcNuitMed5(k, w) && window.flVfcMed5Nuit(k, w) != null) n++;
+    }
+    window._flMed5Bascule = { jour: K0, n: n, t: maint };
+    return n >= C.FERME;
+  } catch (e) { return false; }
+};
+
 /* LA MESURE. null : pas une nuit Fitcare. `ok:false` dit pourquoi ('valeurs' : moins de trois valeurs
    horaires dans la nuit ; 'logiciel' : version trop ancienne, ou inconnue sans signature). */
 window.flVfcMontreNuit = function (K, w) {
@@ -1286,6 +1413,15 @@ window.flVfcMontreNuit = function (K, w) {
    reconnu depuis (rattrapage, version arrivée après le figeage), il est refait une fois. */
 window.flVfcServie = function (K, w, fz) {
   try {
+    /* 2 déc. 2026 — la médiane des tranches de 5 min d'abord (voir `flVfcMed5Nuit`), même sur une nuit déjà figée « montre » */
+    if (w && w.night && window.flVfcNuitMed5(K, w)) {
+      var _m5 = window.flVfcMed5Nuit(K, w, fz);   /* calculée et figée chaque nuit, servie ou non */
+      if (_m5 != null && window.flVfcMed5Bascule()) {
+        if (fz && fz.v != null && fz.src !== 'montre') window.flVfcFigerMontre(K, w);   /* la ligne de journal et le résumé, comme avant */
+        var _f = window.flVfcEchelleM5();   /* l'échelle affichée d'avant, facteur fixe : le score ne bouge pas (voir plus haut) */
+        return { v: Math.round(_m5 * _f * 10) / 10, src: 'montre', m: window.FL_VFC_MONTRE.METH_M5, med5: _m5, echelle: _f };
+      }
+    }
     if (!w || !w.night || (fz && fz.src === 'montre')) return null;
     var h = window.flVfcMontreNuit(K, w); if (!h) return null;
     /* relecture du 21 nov. — LE BRACELET EST EN 2.3.7 MAIS N'A PAS (ENCORE) RENDU TROIS VALEURS : on ne sert RIEN. Servir notre RMSSD
@@ -1364,6 +1500,7 @@ window.flVfcFigerMontre = function (K, w, r) {
     var rr = (fz && fz.v != null) ? fz.v : ((r && r.ok) ? r.rmssd : null);
     var rr1 = (r && r.ok && r.exact != null && (rr == null || Math.abs(r.exact - rr) <= 0.5)) ? r.exact : rr;   /* le dixième, seulement s'il est bien celui du chiffre figé */
     var voie = (fz && fz.voie) || ((r && r.ok && r.voie && rr1 === r.exact) ? r.voie : null);
+    var med5 = window.flVfcMediane5(r, w.night);   /* 1er déc. 2026 — notée, jamais servie */
     var dire = function (servie, hh, pond) {
       try {
         var t = 'VFC nuit ' + K + ' : bracelet ' + (hh ? flvmVirgule(hh.v) : '—') + ' (' + (hh ? hh.n : 0) + ' h) · pondérée ' + flvmVirgule(pond)
@@ -1371,6 +1508,9 @@ window.flVfcFigerMontre = function (K, w, r) {
         window._flVfcJournal = t;
         var nt = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.flint;
         if (nt) nt.postMessage({ cmd: 'journal', texte: t });
+        /* 1er déc. 2026 — la médiane des tranches de 5 min, relevée en silence (`flVfcMediane5`), sur SA ligne : la ligne
+           « VFC nuit » est épinglée au caractère près par test-vfc-montre.js et reste telle quelle */
+        if (nt) nt.postMessage({ cmd: 'journal', texte: 'Médiane 5 min nuit ' + K + ' : ' + flvmVirgule(med5) + (med5 != null ? ' (servie à la récupération)' : ' (pas assez de tranches)') });
       } catch (e2) {}
     };
     if (!h || !h.ok) {
@@ -1387,6 +1527,7 @@ window.flVfcFigerMontre = function (K, w, r) {
     nv.v = h.v; nv.src = 'montre'; nv.m = C.METH; nv.heures = h.n;
     nv.rmssdRR = rr; nv.rmssdRR1 = rr1; nv.voie = voie;
     nv.vfcPonderee = window.flVfcPonderee(w, h.H);
+    nv.vfcMed5 = med5;   /* 1er déc. 2026 — rien ne la lit (voir `flVfcMediane5`) */
     if (nv.minutes == null && r && r.minutes != null) nv.minutes = r.minutes;
     if (nv.qualite == null && r && r.qualite != null) nv.qualite = r.qualite;
     w.night.vfcNuit = nv;

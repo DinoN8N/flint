@@ -3740,7 +3740,7 @@ window.flPurgerIntervallesExpires=function(){try{
      sur elle tant que ses battements sont la. Si le figeage a ecrit, on relit
      le jour, sinon le setItem ci-dessous servirait la copie d avant et
      effacerait le resume dans le meme geste. */
-  try{if(window.flFigerVfcNuit&&window.flFigerVfcNuit(k2.slice(6))){
+  try{if((window.flFigerVfcNuit&&window.flFigerVfcNuit(k2.slice(6)))|(window.flVfcMed5AvantPurge?window.flVfcMed5AvantPurge(k2.slice(6)):0)){   /* 2 déc. 2026 — et la médiane des tranches de 5 min, que la récupération lit (flint-vfc-source.js) */
    var _v2=localStorage.getItem(k2);if(_v2){v=_v2;w=JSON.parse(v);}}}catch(e){}
   /* L archive part AVANT la purge. postMessage est asynchrone : si l app
      meurt dans la seconde, on aura garde un jour de trop, jamais perdu un. */
@@ -23373,7 +23373,7 @@ function wipeData(){if(!confirm('Vider TOUTES les données (démo incluse) et re
 function exportData(){const dump={};Object.keys(localStorage).forEach(k=>dump[k]=localStorage.getItem(k));const t=JSON.stringify(dump,null,2);try{const blob=new Blob([t],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='flint-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('⬇️ Données exportées (flint-data.json)')}catch(e){try{navigator.clipboard.writeText(t);toast('📋 Données copiées')}catch(e2){toast('Export impossible')}}}
 
 /* ===== Coach IA (réponses fondées sur les données du jour) ===== */
-const APP_VERSION='v3140';
+const APP_VERSION='v3142';
 async function checkUpdate(auto){try{const r=await fetch('sw.js?cb='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/flint-v(\d+)/);if(m){const liveN=+m[1],curN=+((APP_VERSION.match(/(\d+)/)||['0'])[0]);if(liveN>curN){if(auto){forceUpdate();return}const b=document.getElementById('updBanner');if(!b)return;b.style.display='block';b.textContent='⬆️ Nouvelle version (flint-v'+liveN+') — appuie pour mettre à jour'}}}catch(e){}}
 async function forceUpdate(){toast('Mise à jour…');try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k)}}catch(e){}location.replace(location.href.split('?')[0]+'?v='+Date.now())}
 if(!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint)&&(function(){try{return localStorage.getItem('flintForceShell')!=='1';}catch(e){return true;}})())ensureDemo();
