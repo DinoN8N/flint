@@ -26,6 +26,14 @@ const BANCS = [
   ['test-coach-scenarios.js', 'des conversations entières, de la question au rangement'],
   ['test-coach-flux.js',      'la diffusion par jeton : SSE recollé, « Suites » retenue, repli en JSON'],
   ['test-coach-securite.js',  'les 5 000 : rejeu, taille, device, erreurs muettes, en-têtes, bornes, clé'],
+  // 1er déc. 2026 — le Coach sur Claude reporté de serveur-17nov (sans le scan ni Apple).
+  ['test-coach-manuel-questions.js', 'le manuel : 20 questions sur l\'app v3107, chacune a son passage ; ce que l\'app a retiré n\'y est plus'],
+  ['test-coach-claude.js',    'le Coach sur Claude : requête, messages, outils, flux, relais de clé, pannes'],
+  ['test-coach-v3.js',        'le Coach v3 : étapes annoncées, blocs visuels, phrase de rédaction'],
+  ['test-coach-or-gemini.js', 'le Coach sans COACH_FOURNISSEUR : Gemini à l\'octet contre le code d\'avant Claude'],
+  ['test-coach-chiffre.js',   '« touche un chiffre » : trois phrases, table fermée, préfixe du cache intact'],
+  ['test-coach-battement.js', 'le flux du Coach sur Claude bat toutes les 15 s pendant que le modèle réfléchit (l\'app abandonne à 45 s de silence)'],
+  ['test-coach-visuel.js',    'la forme visuelle (app avec `ecran`) : textes de Félix, études, cinq blocs, getSleepWeightLink ; Gemini en secours'],
 ];
 
 let rouges = 0;

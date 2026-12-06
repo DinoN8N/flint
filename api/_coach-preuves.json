@@ -1,0 +1,564 @@
+{
+ "version": 1,
+ "verbes": {
+  "essai": "montre",
+  "meta": "montre en moyenne",
+  "cohorte": "est associé à",
+  "revue": "conclut que",
+  "consensus": "recommande",
+  "modele": "estime"
+ },
+ "positions": [
+  {
+   "id": "poids-energie",
+   "dit": "On perd du poids quand on mange durablement moins que ce qu'on dépense. Le sommeil n'y change rien directement : il agit sur la faim, donc sur ce qu'on mange.",
+   "preuves": [
+    "alkhatib2017",
+    "tasali2022",
+    "capers2015"
+   ]
+  },
+  {
+   "id": "sommeil-en-regime",
+   "dit": "En régime, bien dormir protège le muscle : à déficit égal, une nuit courte déplace la perte de la graisse vers la masse maigre.",
+   "preuves": [
+    "nedeltcheva2010"
+   ]
+  },
+  {
+   "id": "rythme-de-perte",
+   "dit": "Viser environ 0,7 % du poids par semaine. Plus vite, on perd davantage de muscle.",
+   "preuves": [
+    "garthe2011"
+   ]
+  },
+  {
+   "id": "proteines",
+   "dit": "Environ 1,6 g de protéines par kilo et par jour suffit pour prendre du muscle. En fort déficit avec entraînement, monter jusqu'à 2,4 g aide à garder le muscle.",
+   "preuves": [
+    "morton2018",
+    "longland2016",
+    "wycherley2012"
+   ]
+  },
+  {
+   "id": "lire-la-balance",
+   "dit": "Le poids réagit lentement : on juge une tendance sur plusieurs semaines, jamais une pesée. Se peser régulièrement aide.",
+   "preuves": [
+    "hall2011",
+    "zheng2015"
+   ]
+  },
+  {
+   "id": "ultra-transforme",
+   "dit": "Les aliments ultra-transformés font manger plus, à repas équivalents. Manger tard augmente la faim.",
+   "preuves": [
+    "hall2019",
+    "vujovic2022"
+   ]
+  },
+  {
+   "id": "cafeine",
+   "dit": "Pas de caféine dans les 6 heures avant le coucher.",
+   "preuves": [
+    "drake2013"
+   ]
+  },
+  {
+   "id": "alcool",
+   "dit": "L'alcool endort plus vite mais abîme la seconde moitié de la nuit et la récupération, d'autant plus que la dose est forte.",
+   "preuves": [
+    "ebrahim2013",
+    "pietila2018"
+   ]
+  },
+  {
+   "id": "sport-le-soir",
+   "dit": "S'entraîner le soir ne nuit pas au sommeil, sauf un effort intense terminé moins d'une heure avant le coucher.",
+   "preuves": [
+    "stutz2019",
+    "frimpong2021"
+   ]
+  },
+  {
+   "id": "duree-et-regularite",
+   "dit": "Viser 7 à 9 heures de sommeil, à horaires réguliers : la régularité compte au moins autant que la durée.",
+   "preuves": [
+    "hirshkowitz2015",
+    "windred2024"
+   ]
+  },
+  {
+   "id": "activite",
+   "dit": "150 à 300 minutes d'activité modérée par semaine, du renforcement musculaire, et 8 000 à 10 000 pas par jour avant 60 ans.",
+   "preuves": [
+    "bull2020",
+    "paluch2022"
+   ]
+  },
+  {
+   "id": "coeur",
+   "dit": "Une meilleure forme cardio et un cœur plus lent au repos vont avec une vie plus longue. Ce sont des associations, pas des promesses.",
+   "preuves": [
+    "mandsager2018",
+    "zhang2016"
+   ]
+  },
+  {
+   "id": "vfc-et-seance",
+   "dit": "VFC du matin nettement sous ta normale : séance facile ou repos. VFC normale ou haute : la séance dure peut se faire.",
+   "preuves": [
+    "kiviniemi2007"
+   ]
+  }
+ ],
+ "fiches": [
+  {
+   "id": "nedeltcheva2010",
+   "auteurs": "Nedeltcheva et al., 2010",
+   "revue": "Annals of Internal Medicine",
+   "nature": "essai",
+   "n": 10,
+   "taille": "10 adultes en surpoids",
+   "doi": "10.7326/0003-4819-153-7-201010050-00006",
+   "pmid": "20921542",
+   "themes": [
+    "sommeil",
+    "poids"
+   ],
+   "dit": "En régime, dormir 5 h 30 au lieu de 8 h 30 réduit de 55 % la part de graisse dans le poids perdu : 0,6 kg contre 1,4 kg en 14 jours.",
+   "limite": "14 jours, en laboratoire.",
+   "vedette": "−55 %",
+   "legende": "de graisse dans le poids perdu, en dormant 5 h 30 au lieu de 8 h 30"
+  },
+  {
+   "id": "tasali2022",
+   "auteurs": "Tasali et al., 2022",
+   "revue": "JAMA Internal Medicine",
+   "nature": "essai",
+   "n": 80,
+   "taille": "80 adultes en surpoids",
+   "doi": "10.1001/jamainternmed.2021.8098",
+   "pmid": "35129580",
+   "themes": [
+    "sommeil",
+    "poids",
+    "nutrition"
+   ],
+   "dit": "Chez des petits dormeurs, gagner 1,2 heure de sommeil par nuit fait manger 270 kcal de moins par jour, sans régime imposé.",
+   "limite": "21 à 40 ans, dormant moins de 6 h 30.",
+   "vedette": "−270 kcal",
+   "legende": "par jour, en dormant 1,2 heure de plus"
+  },
+  {
+   "id": "spiegel2004",
+   "auteurs": "Spiegel et al., 2004",
+   "revue": "Annals of Internal Medicine",
+   "nature": "essai",
+   "n": 12,
+   "taille": "12 hommes jeunes",
+   "doi": "10.7326/0003-4819-141-11-200412070-00008",
+   "pmid": "15583226",
+   "themes": [
+    "sommeil",
+    "nutrition"
+   ],
+   "dit": "Deux nuits écourtées : leptine en baisse de 18 %, ghréline en hausse de 28 %, faim en hausse de 24 %.",
+   "limite": "2 jours seulement.",
+   "vedette": "+24 %",
+   "legende": "de faim après deux nuits écourtées"
+  },
+  {
+   "id": "alkhatib2017",
+   "auteurs": "Al Khatib et al., 2017",
+   "revue": "European Journal of Clinical Nutrition",
+   "nature": "meta",
+   "n": 172,
+   "taille": "11 études, 172 personnes",
+   "doi": "10.1038/ejcn.2016.201",
+   "pmid": "27804960",
+   "themes": [
+    "sommeil",
+    "poids",
+    "nutrition"
+   ],
+   "dit": "Après une privation partielle de sommeil, on mange en moyenne 385 kcal de plus par jour, sans dépenser plus.",
+   "limite": "Études courtes, la plupart en laboratoire.",
+   "vedette": "+385 kcal",
+   "legende": "par jour après une nuit trop courte"
+  },
+  {
+   "id": "capers2015",
+   "auteurs": "Capers et al., 2015",
+   "revue": "Obesity Reviews",
+   "nature": "revue",
+   "n": null,
+   "taille": "18 essais randomisés",
+   "doi": "10.1111/obr.12296",
+   "pmid": "26098388",
+   "themes": [
+    "sommeil",
+    "poids"
+   ],
+   "dit": "Le manque de sommeil augmente ce qu'on mange. Son effet sur le poids lui-même reste inconstant d'un essai à l'autre.",
+   "limite": "Peu d'essais longs.",
+   "vedette": "18 essais",
+   "legende": "le manque de sommeil fait manger plus, l'effet sur le poids reste inconstant"
+  },
+  {
+   "id": "hall2011",
+   "auteurs": "Hall et al., 2011",
+   "revue": "The Lancet",
+   "nature": "modele",
+   "n": null,
+   "taille": "Modèle du métabolisme adulte",
+   "doi": "10.1016/S0140-6736(11)60812-X",
+   "pmid": "21872751",
+   "themes": [
+    "poids"
+   ],
+   "dit": "Le poids suit un changement d'alimentation lentement : la moitié de l'effet arrive en un an environ.",
+   "limite": "Modèle mathématique, moyenne de population.",
+   "vedette": "1 an",
+   "legende": "pour que le poids fasse la moitié du chemin après un changement d'alimentation"
+  },
+  {
+   "id": "hall2019",
+   "auteurs": "Hall et al., 2019",
+   "revue": "Cell Metabolism",
+   "nature": "essai",
+   "n": 20,
+   "taille": "20 adultes",
+   "doi": "10.1016/j.cmet.2019.05.008",
+   "pmid": "31105044",
+   "themes": [
+    "nutrition",
+    "poids"
+   ],
+   "dit": "À repas équivalents, une alimentation ultra-transformée fait manger 508 kcal de plus par jour, et prendre 0,9 kg en 2 semaines.",
+   "limite": "Hospitalisés, 2 semaines par régime.",
+   "vedette": "+508 kcal",
+   "legende": "par jour avec une alimentation ultra-transformée"
+  },
+  {
+   "id": "morton2018",
+   "auteurs": "Morton et al., 2018",
+   "revue": "British Journal of Sports Medicine",
+   "nature": "meta",
+   "n": 1863,
+   "taille": "49 études, 1 863 personnes",
+   "doi": "10.1136/bjsports-2017-097608",
+   "pmid": "28698222",
+   "themes": [
+    "nutrition",
+    "effort"
+   ],
+   "dit": "En musculation, au-delà d'environ 1,6 g de protéines par kilo et par jour, le gain de muscle n'augmente plus.",
+   "limite": "Concerne la prise de muscle, pas la perte de poids.",
+   "vedette": "1,6 g/kg",
+   "legende": "de protéines par jour : au-delà, le muscle ne gagne plus"
+  },
+  {
+   "id": "longland2016",
+   "auteurs": "Longland et al., 2016",
+   "revue": "American Journal of Clinical Nutrition",
+   "nature": "essai",
+   "n": 40,
+   "taille": "40 hommes jeunes",
+   "doi": "10.3945/ajcn.115.119339",
+   "pmid": "26817506",
+   "themes": [
+    "nutrition",
+    "poids",
+    "effort"
+   ],
+   "dit": "En fort déficit avec entraînement intense, 2,4 g de protéines par kilo au lieu de 1,2 : 1,2 kg de muscle gagné et 4,8 kg de graisse perdus, contre 3,5 kg.",
+   "limite": "4 semaines, 6 séances par semaine.",
+   "vedette": "2,4 g/kg",
+   "legende": "de protéines en fort déficit : 1,2 kg de muscle gagné"
+  },
+  {
+   "id": "garthe2011",
+   "auteurs": "Garthe et al., 2011",
+   "revue": "International Journal of Sport Nutrition and Exercise Metabolism",
+   "nature": "essai",
+   "n": 24,
+   "taille": "24 athlètes",
+   "doi": "10.1123/ijsnem.21.2.97",
+   "pmid": "21558571",
+   "themes": [
+    "poids",
+    "effort"
+   ],
+   "dit": "Perdre 0,7 % de son poids par semaine plutôt que 1,4 % : la masse maigre monte de 2,1 % au lieu de stagner.",
+   "limite": "Avec 4 séances de musculation par semaine.",
+   "vedette": "0,7 %",
+   "legende": "du poids par semaine : le rythme qui garde le muscle"
+  },
+  {
+   "id": "wycherley2012",
+   "auteurs": "Wycherley et al., 2012",
+   "revue": "American Journal of Clinical Nutrition",
+   "nature": "meta",
+   "n": 1063,
+   "taille": "24 essais, 1 063 personnes",
+   "doi": "10.3945/ajcn.112.044321",
+   "pmid": "23097268",
+   "themes": [
+    "nutrition",
+    "poids"
+   ],
+   "dit": "À calories égales, un régime riche en protéines fait perdre 0,87 kg de graisse de plus et préserve 0,43 kg de masse maigre.",
+   "limite": "Bénéfice modeste, 12 semaines en moyenne.",
+   "vedette": "−0,87 kg",
+   "legende": "de graisse en plus avec un régime riche en protéines"
+  },
+  {
+   "id": "drake2013",
+   "auteurs": "Drake et al., 2013",
+   "revue": "Journal of Clinical Sleep Medicine",
+   "nature": "essai",
+   "n": null,
+   "taille": "Essai à domicile, contre placebo",
+   "doi": "10.5664/jcsm.3170",
+   "pmid": "24235903",
+   "themes": [
+    "sommeil"
+   ],
+   "dit": "400 mg de caféine perturbent encore le sommeil quand ils sont pris 6 heures avant le coucher.",
+   "limite": "Une seule dose testée, 400 mg.",
+   "vedette": "6 heures",
+   "legende": "avant le coucher : la caféine perturbe encore le sommeil"
+  },
+  {
+   "id": "ebrahim2013",
+   "auteurs": "Ebrahim et al., 2013",
+   "revue": "Alcoholism: Clinical and Experimental Research",
+   "nature": "revue",
+   "n": null,
+   "taille": "Revue des études sur volontaires sains",
+   "doi": "10.1111/acer.12006",
+   "pmid": "23347102",
+   "themes": [
+    "sommeil"
+   ],
+   "dit": "L'alcool endort plus vite mais perturbe la seconde moitié de la nuit, et retarde le sommeil paradoxal à toutes les doses.",
+   "limite": "Revue qualitative, volontaires en bonne santé.",
+   "vedette": "Toutes doses",
+   "legende": "l'alcool retarde le sommeil paradoxal et perturbe la seconde moitié de la nuit"
+  },
+  {
+   "id": "pietila2018",
+   "auteurs": "Pietilä et al., 2018",
+   "revue": "JMIR Mental Health",
+   "nature": "cohorte",
+   "n": 4098,
+   "taille": "4 098 salariés",
+   "doi": "10.2196/mental.9519",
+   "pmid": "29549064",
+   "themes": [
+    "sommeil",
+    "recuperation"
+   ],
+   "dit": "Les soirs d'alcool, la récupération mesurée par la VFC baisse de 9,3 points à faible dose, de 24 à dose modérée, de 39,2 à forte dose.",
+   "limite": "Étude d'observation, alcool déclaré, 3 premières heures de sommeil.",
+   "vedette": "−24 points",
+   "legende": "de récupération après une dose modérée d'alcool"
+  },
+  {
+   "id": "stutz2019",
+   "auteurs": "Stutz et al., 2019",
+   "revue": "Sports Medicine",
+   "nature": "meta",
+   "n": null,
+   "taille": "23 études",
+   "doi": "10.1007/s40279-018-1015-0",
+   "pmid": "30374942",
+   "themes": [
+    "sommeil",
+    "effort"
+   ],
+   "dit": "Le sport le soir ne dégrade pas le sommeil, sauf un effort intense terminé moins d'une heure avant le coucher.",
+   "limite": "Adultes en bonne santé, une séance isolée.",
+   "vedette": "Le soir, oui",
+   "legende": "sauf un effort intense terminé moins d'une heure avant le coucher"
+  },
+  {
+   "id": "frimpong2021",
+   "auteurs": "Frimpong et al., 2021",
+   "revue": "Sleep Medicine Reviews",
+   "nature": "meta",
+   "n": 194,
+   "taille": "15 études, 194 personnes",
+   "doi": "10.1016/j.smrv.2021.101535",
+   "pmid": "34416428",
+   "themes": [
+    "sommeil",
+    "effort"
+   ],
+   "dit": "Un entraînement intense terminé 2 à 4 heures avant le coucher ne perturbe pas la nuit ; seul le sommeil paradoxal baisse de 2,3 %.",
+   "limite": "Bons dormeurs de 18 à 50 ans.",
+   "vedette": "2 à 4 heures",
+   "legende": "avant le coucher : l'entraînement intense ne perturbe pas la nuit"
+  },
+  {
+   "id": "hirshkowitz2015",
+   "auteurs": "Hirshkowitz et al., 2015",
+   "revue": "Sleep Health",
+   "nature": "consensus",
+   "n": null,
+   "taille": "Recommandation de la National Sleep Foundation",
+   "doi": "10.1016/j.sleh.2014.12.010",
+   "pmid": "29073412",
+   "themes": [
+    "sommeil"
+   ],
+   "dit": "Durée de sommeil conseillée : 7 à 9 heures pour l'adulte, 7 à 8 heures pour les seniors.",
+   "limite": "Repères pour des personnes en bonne santé, variables d'une personne à l'autre.",
+   "vedette": "7 à 9 heures",
+   "legende": "de sommeil conseillées à l'adulte"
+  },
+  {
+   "id": "windred2024",
+   "auteurs": "Windred et al., 2024",
+   "revue": "Sleep",
+   "nature": "cohorte",
+   "n": 60977,
+   "taille": "60 977 personnes",
+   "doi": "10.1093/sleep/zsad253",
+   "pmid": "37738616",
+   "themes": [
+    "sommeil",
+    "longevite"
+   ],
+   "dit": "Des horaires de sommeil réguliers vont avec 20 à 48 % de risque de décès en moins, et le prédisent mieux que la durée.",
+   "limite": "Étude d'observation, 63 ans en moyenne.",
+   "vedette": "−20 à −48 %",
+   "legende": "de risque de décès avec des horaires de sommeil réguliers"
+  },
+  {
+   "id": "paluch2022",
+   "auteurs": "Paluch et al., 2022",
+   "revue": "The Lancet Public Health",
+   "nature": "meta",
+   "n": 47471,
+   "taille": "15 cohortes, 47 471 adultes",
+   "doi": "10.1016/S2468-2667(21)00302-9",
+   "pmid": "35247352",
+   "themes": [
+    "effort",
+    "longevite"
+   ],
+   "dit": "Le risque de décès baisse jusqu'à 8 000 à 10 000 pas par jour avant 60 ans, et 6 000 à 8 000 après.",
+   "limite": "Études d'observation.",
+   "vedette": "8 000 à 10 000",
+   "legende": "pas par jour avant 60 ans : le risque de décès baisse jusque-là"
+  },
+  {
+   "id": "mandsager2018",
+   "auteurs": "Mandsager et al., 2018",
+   "revue": "JAMA Network Open",
+   "nature": "cohorte",
+   "n": 122007,
+   "taille": "122 007 patients",
+   "doi": "10.1001/jamanetworkopen.2018.3605",
+   "pmid": "30646252",
+   "themes": [
+    "effort",
+    "longevite"
+   ],
+   "dit": "Plus la forme cardio est haute, plus la mortalité est basse : un risque 5 fois plus élevé dans le groupe le moins en forme que dans le plus en forme.",
+   "limite": "Étude d'observation, sur des personnes adressées pour un test d'effort.",
+   "vedette": "× 5",
+   "legende": "de risque de décès entre les moins en forme et les plus en forme"
+  },
+  {
+   "id": "zhang2016",
+   "auteurs": "Zhang et al., 2016",
+   "revue": "CMAJ",
+   "nature": "meta",
+   "n": 1246203,
+   "taille": "46 études, 1,2 million de personnes",
+   "doi": "10.1503/cmaj.150535",
+   "pmid": "26598376",
+   "themes": [
+    "recuperation",
+    "longevite"
+   ],
+   "dit": "Chaque tranche de 10 battements de plus par minute au repos va avec 9 % de risque de décès en plus.",
+   "limite": "Études d'observation, résultats hétérogènes.",
+   "vedette": "+9 %",
+   "legende": "de risque de décès par tranche de 10 battements de plus au repos"
+  },
+  {
+   "id": "kiviniemi2007",
+   "auteurs": "Kiviniemi et al., 2007",
+   "revue": "European Journal of Applied Physiology",
+   "nature": "essai",
+   "n": 26,
+   "taille": "26 hommes",
+   "doi": "10.1007/s00421-007-0552-2",
+   "pmid": "17849143",
+   "themes": [
+    "effort",
+    "recuperation"
+   ],
+   "dit": "S'entraîner dur seulement les jours où la VFC du matin est bonne fait progresser davantage : 0,9 km/h de vitesse maximale gagnés, contre 0,5.",
+   "limite": "4 semaines.",
+   "vedette": "+0,9 km/h",
+   "legende": "en s'entraînant dur seulement quand la VFC est bonne, contre 0,5"
+  },
+  {
+   "id": "vujovic2022",
+   "auteurs": "Vujović et al., 2022",
+   "revue": "Cell Metabolism",
+   "nature": "essai",
+   "n": null,
+   "taille": "Essai croisé contrôlé",
+   "doi": "10.1016/j.cmet.2022.09.007",
+   "pmid": "36198293",
+   "themes": [
+    "nutrition",
+    "poids"
+   ],
+   "dit": "À calories égales, manger tard augmente la faim et diminue la dépense d'énergie en journée.",
+   "limite": "Adultes en surpoids, en laboratoire.",
+   "vedette": "Manger tard",
+   "legende": "augmente la faim et diminue la dépense, à calories égales"
+  },
+  {
+   "id": "bull2020",
+   "auteurs": "Bull et al., 2020",
+   "revue": "British Journal of Sports Medicine",
+   "nature": "consensus",
+   "n": null,
+   "taille": "Recommandation de l'OMS",
+   "doi": "10.1136/bjsports-2020-102955",
+   "pmid": "33239350",
+   "themes": [
+    "effort"
+   ],
+   "dit": "Par semaine : 150 à 300 minutes d'activité modérée, ou 75 à 150 minutes d'activité intense, plus du renforcement musculaire.",
+   "limite": "Repères de santé publique.",
+   "vedette": "150 à 300 min",
+   "legende": "d'activité modérée par semaine"
+  },
+  {
+   "id": "zheng2015",
+   "auteurs": "Zheng et al., 2015",
+   "revue": "Obesity",
+   "nature": "revue",
+   "n": null,
+   "taille": "17 études",
+   "doi": "10.1002/oby.20946",
+   "pmid": "25521523",
+   "themes": [
+    "poids"
+   ],
+   "dit": "Se peser régulièrement va avec une perte de poids plus grande, sans effet négatif sur le moral.",
+   "limite": "Association, pas preuve de cause.",
+   "vedette": "17 études",
+   "legende": "se peser régulièrement va avec une perte de poids plus grande"
+  }
+ ]
+}

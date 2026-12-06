@@ -30,6 +30,8 @@ const {
   OUTILS_V1_POLITIQUE, OUTILS_V2_POLITIQUE,
   MEMOIRE_V1, MEMOIRE_V2
 } = require('./_coach-manuel');
+const { PROMPT_V3, RAPPEL_V3 } = require('./_coach-v3');
+const { prefixeVisuel, RAPPEL_VISUEL, lireEcran, ligneEcran } = require('./_coach-visuel');
 
 // ═══ 22 sept. 2026 — LA LANGUE DE LA RÉPONSE ═══════════════════════════════
 //
@@ -169,14 +171,57 @@ function batirPrefixe(mode) {
 }
 const PREFIXES = Object.freeze({ v1: batirPrefixe('v1'), v2: batirPrefixe('v2') });
 
+// 15 nov. 2026 — LE COACH V3 (chemin Claude seulement) : le même préfixe,
+// suivi d'un bloc fixe (outils au plus juste, blocs visuels). Les préfixes
+// d'au-dessus ne changent pas d'un octet : Gemini continue de les recevoir.
+const PREFIXES_V3 = Object.freeze({ v1: PREFIXES.v1 + '\n\n' + PROMPT_V3, v2: PREFIXES.v2 + '\n\n' + PROMPT_V3 });
+// 1er déc. 2026 — LA FORME VISUELLE (Claude + app qui envoie `ecran`) : un dessin et une phrase, les études, les
+// cinq blocs croisés. Fixe aussi, donc en cache (_coach-visuel.js).
+const PREFIXES_VISUEL = Object.freeze({ v1: prefixeVisuel(PREFIXES_V3.v1), v2: prefixeVisuel(PREFIXES_V3.v2) });
+
 // Table fermée, comme LANGUES : tout ce qui n'est pas « v2 » est v1, le mode
 // de l'app installée.
 function modeDe(m) { return m === 'v2' ? 'v2' : 'v1'; }
-function prefixeStatique(mode) { return PREFIXES[modeDe(mode)]; }
+function tablePrefixes(o) { return o && o.v3 === true ? (o.visuel === true ? PREFIXES_VISUEL : PREFIXES_V3) : PREFIXES; }
+function prefixeStatique(mode, opts) { return tablePrefixes(opts)[modeDe(mode)]; }
 
 // ─── LA QUEUE ────────────────────────────────────────────────────────────────
 
 const texte = (s) => (typeof s === 'string' ? s.trim() : '');
+
+// ═══ 16 NOV. 2026 — « TOUCHE UN CHIFFRE » : TROIS PHRASES ═══════════════════
+// L'app (ToucheUnChiffre.swift) envoie, à côté de la question écrite, le
+// chiffre qu'un appui long a touché : `{metrique, valeur, jour, version}`.
+// La courbe, c'est l'app qui la dessine avec ses propres données ; ici, on ne
+// change que la FORME : trois phrases, sans titre ni puce, au lieu du verdict +
+// POURQUOI + À FAIRE d'une question ouverte. Table FERMÉE : une métrique
+// inconnue, une valeur trop longue ou un jour hors forme = pas de chiffre (la
+// question part comme une question ordinaire, rien n'est perdu).
+const CHIFFRES = {
+  recup: 'le score de récupération', scoreSommeil: 'le score de sommeil', dormi: 'la durée de sommeil',
+  dette: 'la dette de sommeil', efficacite: "l'efficacité du sommeil", effort: "l'Effort du jour",
+  kcalBrulees: 'les calories brûlées', kcalMangees: 'les calories mangées', balance: 'la balance calorique',
+  stress: 'le stress moyen'
+};
+
+/** `body.chiffre` → `{ metrique, valeur, jour }` sûr, ou `null`. */
+function lireChiffre(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  if (!Object.prototype.hasOwnProperty.call(CHIFFRES, c.metrique)) return null;
+  const v = typeof c.valeur === 'string' ? c.valeur.replace(/\s+/g, ' ').trim()
+    : (typeof c.valeur === 'number' && Number.isFinite(c.valeur) ? String(c.valeur) : '');
+  // La valeur est ce que l'écran imprime (« 6h43 », « 66 % », « +1 389 kcal ») :
+  // courte, des chiffres, aucun caractère qui ferait une consigne.
+  if (!v || v.length > 24 || !/\d/.test(v) || /[<>{}`"\\]/.test(v)) return null;
+  const jour = Number.isInteger(c.jour) && c.jour <= 0 && c.jour >= -400 ? c.jour : 0;
+  return { metrique: c.metrique, valeur: v, jour };
+}
+
+function rappelChiffre(ch) {
+  const quand = ch.jour === 0 ? "aujourd'hui (le jour de la pastille)" : ch.jour === -1 ? 'hier' : `il y a ${-ch.jour} jours`;
+  return `QUESTION SUR UN SEUL CHIFFRE — la personne a gardé le doigt sur ${CHIFFRES[ch.metrique]}, affiché « ${ch.valeur} », pour ${quand}. L'écran dessine lui-même la courbe de ce chiffre sous ta réponse.
+FORME DE CETTE RÉPONSE, à la place du verdict / titres / puces : TROIS phrases au plus, sans titre ni puce. 1) Ce que vaut ce chiffre pour ELLE, en **gras**, face à sa normale ou à sa cible. 2) La raison principale, avec ses chiffres des DONNÉES. 3) Quoi faire, ou « rien à changer ». Les règles des chiffres restent les mêmes ; « Suites : » en dernière ligne.`;
+}
 
 // Le titre que `rendreMemos` (_coach-instantane.js) pose déjà ; on ne le
 // double pas, mais un appelant qui passe des lignes nues l'obtient quand même.
@@ -212,6 +257,10 @@ MÉMOIRE — fin des faits confiés, listés du plus RÉCENT (en haut) au plus a
   if (b.anodin === true) {
     parts.push("MESSAGE ANODIN (merci, salut, ok) : une ou deux phrases, sans titre ni outil ; garde la ligne « Suites : ».");
   }
+  // 1er déc. 2026 — l'écran d'où part la question (`body.ecran`, app du 30 nov.) : « pourquoi ce chiffre est
+  // bas ? » se comprend sans le nommer. Absent (app plus ancienne, ou valeur refusée) : rien, à l'octet.
+  const ecran = lireEcran(b.ecran);
+  if (ecran) parts.push(ligneEcran(ecran));
   if (donnees) parts.push(donnees);
   // Le briefing de l'app installée décrit le jour de la PASTILLE, pas
   // forcément aujourd'hui : on le dit, pour que le modèle ne le prenne pas
@@ -224,13 +273,21 @@ MÉMOIRE — fin des faits confiés, listés du plus RÉCENT (en haut) au plus a
   // appelait « séance de sport » le foot que la personne venait de nommer.
   // La consigne complète reste dans FORME (préfixe fixe) ; ce rappel court est
   // ce que le modèle lit juste avant d'écrire.
-  if (b.anodin !== true) {
+  const chiffre = b.anodin === true ? null : lireChiffre(b.chiffre);
+  if (chiffre) {
+    parts.push(rappelChiffre(chiffre));
+    if (b.v3 === true) parts.push(RAPPEL_V3);
+  } else if (b.anodin !== true && b.visuel === true) {
+    parts.push(RAPPEL_VISUEL);
+  } else if (b.anodin !== true) {
     parts.push(`RAPPEL AVANT D'ÉCRIRE : ligne 1 = le VERDICT, une phrase en **gras** avec le chiffre qui compte ; puis UN titre « ## ${T.pourquoi} » ou « ## ${T.detail} » et ses puces ; puis « ## ${T.aFaire} » (sauf question simple) ; une seule phrase _soulignée_ ; « Suites : » en dernière ligne. Une activité que la personne a nommée garde SON nom (« ton foot d'hier »), même si le bracelet l'a nommée autrement.`);
+    // Coach v3 seulement (`blocs.v3`, posé par promptSysteme({ v3: true })).
+    if (b.v3 === true) parts.push(RAPPEL_V3);
   }
   return parts.join('\n\n');
 }
 
-// promptSysteme({ton, langue, mode:'v1'|'v2', blocs:{donnees, profilTexte, faits, memos, anodin}})
+// promptSysteme({ton, langue, mode:'v1'|'v2', v3?, blocs:{donnees, profilTexte, faits, memos, anodin}})
 // ou, comme avant le 25 sept., promptSysteme({ton, profilTexte, memoireTexte, langue}) → v1.
 function promptSysteme(args) {
   const a = args || {};
@@ -238,7 +295,11 @@ function promptSysteme(args) {
   const blocs = Object.assign({}, a.blocs);
   if (blocs.profilTexte == null && a.profilTexte != null) blocs.profilTexte = a.profilTexte;
   if (blocs.faits == null && a.memoireTexte != null) blocs.faits = a.memoireTexte;
-  return PREFIXES[mode] + '\n\n' + queueVariable({ ton: a.ton, langue: a.langue, blocs });
+  // `v3` ne vient que de l'argument, jamais des blocs d'un appelant.
+  blocs.v3 = a.v3 === true;
+  // `visuel` aussi, et seulement avec `v3`.
+  blocs.visuel = blocs.v3 && a.visuel === true;
+  return tablePrefixes({ v3: blocs.v3, visuel: blocs.visuel })[mode] + '\n\n' + queueVariable({ ton: a.ton, langue: a.langue, blocs });
 }
 
-module.exports = { promptSysteme, prefixeStatique, TONS, LANGUES, TITRES };
+module.exports = { promptSysteme, prefixeStatique, TONS, LANGUES, TITRES, lireChiffre };
