@@ -576,8 +576,10 @@ function journalRare(cle, message, now) {
 }
 
 async function plafondJournalier({ id, portee, max, now }) {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const jeton = process.env.UPSTASH_REDIS_REST_TOKEN;
+  // 6 déc. 2026 — l'intégration Upstash de Vercel (base flint-plafond) pose ses propres noms
+  // (<préfixe>_KV_REST_API_URL / _TOKEN) : on lit les deux, les noms d'origine d'abord.
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_KV_REST_API_URL;
+  const jeton = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_REDIS_REST_KV_REST_API_TOKEN;
   const plafond = Number(max) || 0;
   if (!url || !jeton || plafond <= 0) return { atteint: false, compte: 0, max: plafond, actif: false };
 
