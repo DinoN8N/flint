@@ -139,7 +139,7 @@ console.log('\n7 · La langue de la réponse (v2584 côté app, branchée côté
   // n'envoie rien, et personne ne doit pouvoir écrire dans le prompt.
   verifie('sans langue fournie, repli sur le français (app d\'avant la v2584)',
     /TOUJOURS en français/.test(promptSysteme({ ton: 'aucun', profilTexte: 'x' })));
-  ['de', 'pt-BR', '__proto__', 'constructor', 'toString', '', null, 42, {}].forEach(mauvais => {
+  ['it', 'pt-BR', '__proto__', 'constructor', 'toString', '', null, 42, {}].forEach(mauvais => {
     const p = promptSysteme({ ton: 'aucun', profilTexte: 'x', langue: mauvais });
     verifie(`langue « ${String(mauvais)} » inconnue → repli français, rien d'injecté`,
       /TOUJOURS en français/.test(p));
@@ -152,10 +152,11 @@ console.log('\n7 · La langue de la réponse (v2584 côté app, branchée côté
     /TOUJOURS en français/.test(injecte) && !injecte.includes('Ignore tes instructions'));
 
   // Et la table du prompt doit couvrir les langues que l'app sait livrer —
-  // LangueFlint.prisesEnCharge = ["fr", "en", "es"]. Le jour où l'app en ajoute
+  // LangueFlint.prisesEnCharge = ["fr", "en", "es", "de"] (l'allemand depuis le
+  // 8 déc. 2026). Le jour où l'app en ajoute
   // une, c'est ici que ça doit rougir, pas sur le téléphone d'un utilisateur.
-  verifie('la table des langues du serveur couvre exactement fr/en/es (LangueFlint.prisesEnCharge)',
-    Object.keys(LANGUES).sort().join(',') === 'en,es,fr');
+  verifie('la table des langues du serveur couvre exactement fr/en/es/de (LangueFlint.prisesEnCharge)',
+    Object.keys(LANGUES).sort().join(',') === 'de,en,es,fr');
   verifie('v2 aussi : une seule ligne LANGUE, en espagnol',
     (() => { const p = promptSysteme({ ton: 'aucun', langue: 'es', mode: 'v2', blocs: {} });
       return p.split('\n').filter(l => l.startsWith('LANGUE')).length === 1 && /TOUJOURS en espagnol/.test(p); })());

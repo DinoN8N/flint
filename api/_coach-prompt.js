@@ -62,7 +62,8 @@ const { prefixeVisuel, RAPPEL_VISUEL, lireEcran, ligneEcran } = require('./_coac
 const LANGUES = Object.assign(Object.create(null), {
   fr: 'français',
   en: 'anglais',
-  es: 'espagnol'
+  es: 'espagnol',
+  de: 'allemand'
 });
 
 // 23 sept. 2026 — LES TROIS TITRES QUE L'ÉCRAN RECONNAÎT. Dino : « le front des
@@ -77,7 +78,8 @@ const LANGUES = Object.assign(Object.create(null), {
 const TITRES = Object.assign(Object.create(null), {
   fr: { pourquoi: 'Pourquoi', detail: 'Détail', aFaire: 'À faire' },
   en: { pourquoi: 'Why', detail: 'Details', aFaire: 'To do' },
-  es: { pourquoi: 'Por qué', detail: 'Detalle', aFaire: 'Qué hacer' }
+  es: { pourquoi: 'Por qué', detail: 'Detalle', aFaire: 'Qué hacer' },
+  de: { pourquoi: 'Warum', detail: 'Details', aFaire: 'Zu tun' }
 });
 
 // 25 sept. 2026 — « aucun » n'est pas un ton « équilibré » : c'est le choix

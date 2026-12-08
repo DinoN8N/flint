@@ -65,7 +65,7 @@ SCHEMA.required = ['mealName', 'items', 'healthScore'];
 
 const PROMPT = `Tu es un nutritionniste expert en estimation visuelle. Analyse la photo de ce repas.
 Identifie CHAQUE aliment visible séparément (ne regroupe pas tout en un seul item).
-Pour chaque aliment : name (français court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
+Pour chaque aliment : name (court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
 
 OBJECTIF : le nombre de calories le plus JUSTE possible. Ni prudent, ni généreux — exact.
 
@@ -99,9 +99,9 @@ healthNote : justification en une phrase courte.
 
 Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.`;
 
-const PROMPT_TEXT = `Tu es un nutritionniste expert. L'utilisateur décrit son repas en texte libre (français).
+const PROMPT_TEXT = `Tu es un nutritionniste expert. L'utilisateur décrit son repas en texte libre.
 Identifie CHAQUE aliment mentionné séparément (ne regroupe pas tout en un seul item).
-Pour chaque aliment : name (français court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
+Pour chaque aliment : name (court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
 
 OBJECTIF : le nombre de calories le plus JUSTE possible. Ni prudent, ni généreux — exact.
 
@@ -132,9 +132,22 @@ healthScore : note santé du plat de 1 à 10 (entier), pour un sportif :
 - 1-3 : ultra-transformé, sucré ou friture pure (soda 2, viennoiserie industrielle 3)
 healthNote : justification en une phrase courte.
 
-Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.
+Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.`;
 
-Description du repas : `;
+// 8 déc. 2026 — LA LANGUE DES NOMS. L'app envoie `langue` (fr, en, es, de) :
+// un repas scanné en allemand doit s'appeler « Hähnchen mit Reis », pas
+// « Poulet riz ». Table fermée, comme LANGUES du Coach : seul un code connu
+// choisit la phrase, rien de ce que le client envoie n'entre dans le prompt.
+// Sans `langue` (app d'avant), ou avec un code inconnu : français, comme avant.
+const LANGUES_SCAN = Object.assign(Object.create(null), {
+  fr: 'français',
+  en: 'anglais',
+  es: 'espagnol',
+  de: 'allemand'
+});
+function consigneLangue(langue) {
+  return `\n\nLANGUE : écris name, mealName et healthNote en ${LANGUES_SCAN[langue] || LANGUES_SCAN.fr}.`;
+}
 
 function cors(res) {
   // no-store + nosniff sur toute réponse (voir `entetesSurete`, _lib.js).
@@ -203,6 +216,7 @@ module.exports = async function handler(req, res) {
     // ligne qui prouve que le scan borne AUSSI le texte, pas seulement la photo.
     const text = (body && typeof body.text === 'string') ? body.text.trim().slice(0, 800) : '';
     if (!image && !text) return res.status(400).json({ error: 'champ "image" ou "text" manquant' });
+    const langue = (body && typeof body.langue === 'string' && LANGUES_SCAN[body.langue]) ? body.langue : 'fr';
     // 23 sept. 2026 — UN PLAFOND SUR LA PHOTO, PARCE QUE RIEN NE LA BORNAIT.
     // L'app envoie du 1280 px à 0,85 (≈ 200 à 400 Ko en base64) ; rien côté
     // serveur n'empêchait un client de pousser 10 Mo, que Gemini facture au
@@ -221,9 +235,9 @@ module.exports = async function handler(req, res) {
       if (m) { mime = m[1]; image = m[2]; }
       // Une forme fermée, sinon le défaut : `mime` part tel quel à Gemini.
       if (!MIME_FORME.test(String(mime))) mime = 'image/jpeg';
-      parts = [{ text: PROMPT }, { inline_data: { mime_type: mime, data: image } }];
+      parts = [{ text: PROMPT + consigneLangue(langue) }, { inline_data: { mime_type: mime, data: image } }];
     } else {
-      parts = [{ text: PROMPT_TEXT + text }];
+      parts = [{ text: PROMPT_TEXT + consigneLangue(langue) + '\n\nDescription du repas : ' + text }];
     }
 
     const gReq = {
