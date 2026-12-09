@@ -352,6 +352,9 @@ function ordreDesCles(config, maintenant) {
 async function parCle(config, essai) {
   const ordre = ordreDesCles(config);
   const parcours = [];
+  // 9 déc. 2026 — pour le relevé (_releve.js) : les quatre derniers caractères
+  // de la clé qui a répondu, et de celles trouvées épuisées en route.
+  const epuisees = [];
   let total = 0, dernier = null;
   for (const { i, cle } of ordre) {
     const r = await essai(Object.assign({}, config, { cle }));
@@ -359,12 +362,15 @@ async function parCle(config, essai) {
     parcours.push(...(r.parcours || []));
     r.tentatives = total;
     r.parcours = parcours;
+    r.cleFin = typeof cle === 'string' && cle.length > 8 ? cle.slice(-4) : null;
+    r.epuisees = epuisees;
     // Avec deux clés, le journal dit laquelle a payé (jamais la clé elle-même).
     if (ordre.length > 1) r.cleN = i + 1;
     if (r.ok) { clesEpuisees.delete(i); return r; }
     if (!r.creditEpuise) return r;
     clesEpuisees.set(i, Date.now() + PAUSE_CLE_EPUISEE_MS);
     parcours.push('clé' + (i + 1) + ':crédit-épuisé');
+    if (r.cleFin) epuisees.push(r.cleFin);
     dernier = r;
   }
   return dernier;

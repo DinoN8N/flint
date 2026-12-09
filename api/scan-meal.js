@@ -13,6 +13,8 @@
 // Ce fichier n'importait rien de `_lib.js` (il a son propre rate-limit, plus
 // ancien) : l'aide de réessai est la première chose qu'il partage avec le Coach.
 const { appelerGemini, plafondJournalier, identiteRequete, entetesSurete, egalConstant, sansCle } = require('./_lib');
+// 9 déc. 2026 — le relevé des appels pour l'écran « IA » de FLINT Gestion (dormant sans FLINT_RELEVE_CLE).
+const { releveScan } = require('./_releve');
 
 // 24 sept. 2026 — LES BORNES DU SCAN. La photo l'était (3 Mo, ci-dessous),
 // le texte l'était (800 caractères) ; le CORPS, lui, ne l'était pas : un
@@ -185,6 +187,7 @@ module.exports = async function handler(req, res) {
   // ce qui est plus large, jamais plus étroit, pour une vraie personne.
   const plafond = await plafondJournalier({ id: identiteRequete(req), portee: 'scan', max: process.env.SCAN_PLAFOND_JOUR || 60 });
   if (plafond.atteint) {
+    releveScan(req, 'plafond');
     return res.status(429).json({ error: 'Beaucoup d\'analyses aujourd\'hui — on reprend demain.' });
   }
 
@@ -255,9 +258,12 @@ module.exports = async function handler(req, res) {
     const g = await appelerGemini({ key, modeles: MODELES, corps: gReq, delaiMs: 25000 });
     if (!g.ok) {
       console.log(`[scan] échec après ${g.tentatives} tentative(s), dernier statut ${g.status} (${g.modele || '-'})`);
+      releveScan(req, 'erreur');
       return res.status(502).json({ error: "L'analyse est en panne à l'instant. Réessaie dans un moment.",
                                     gemini: g.status, detail: g.detail });
     }
+    // 9 déc. 2026 — l'appel est payé dès qu'il a répondu, même si la suite ne sait pas le lire.
+    releveScan(req, 'ok', g);
     if (g.modele !== MODELES[0]) console.log(`[scan] servi par le modèle de secours ${g.modele} (${g.tentatives} tentatives)`);
     const j = g.json;
     const txt = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0] && j.candidates[0].content.parts[0].text;
