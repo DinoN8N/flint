@@ -34,38 +34,38 @@ const TREND={
  recovery:{label:'Récupération',unit:'%',icon:'ti-bolt',short:'récupération',chart:'bar',moy:true,yticks:[0,34,67,100],zoneTicks:true,valueLabels:true,
   val:function(k){var r=DB.get('recov_'+k,null);return r!=null?r:null},
   barFn:function(v){return getRecoveryColor(v)},
-  verdict:function(v){return v>=67?{t:'Prêt',c:'#2EE05C'}:v>=34?{t:'Modéré',c:'#FF9500'}:{t:'Repos',c:'#FF2D3A'}},
-  bd:{title:'Répartition de la récupération',bands:[{l:'Bonne récupération (67-100 %)',f:function(v){return v>=67},c:'#2EE05C'},{l:'Récupération moyenne (34-66 %)',f:function(v){return v>=34},c:'#fb6015'},{l:'Récupération faible (1-33 %)',f:function(v){return true},c:'#FF2D3A'}]},
+  verdict:function(v){return v>=67?{t:'Prêt',c:'#19EC06'}:v>=34?{t:'Modéré',c:'#FFDE00'}:{t:'Repos',c:'#FF0026'}},
+  bd:{title:'Répartition de la récupération',bands:[{l:'Bonne récupération (67-100 %)',f:function(v){return v>=67},c:'#19EC06'},{l:'Récupération moyenne (34-66 %)',f:function(v){return v>=34},c:'#fb6015'},{l:'Récupération faible (1-33 %)',f:function(v){return true},c:'#FF0026'}]},
   sent:function(av,a30,r){return 'Ta récupération moyenne '+(r==='M'?'ce mois-ci':r==='S'?'sur 7 jours':'sur cette période')+' ('+av+' %) '+(a30!=null?(av>=a30?'est supérieure':'est inférieure')+' à ta moyenne de '+a30+' % des 30 derniers jours.':'.')},
   explT:'La récupération, qu\'est-ce que c\'est ?',
   explP:'La récupération mesure la capacité de ton corps à performer aujourd\'hui. Elle est calculée chaque nuit à partir de ta VFC, ta FC au repos, ta respiration et ton sommeil. Vert : prêt à charger. Orange : dosez l\'effort. Rouge : priorisez le repos. Un bon sommeil ne garantit pas une récup verte — l\'effort et le stress de la veille comptent aussi.'},
- sleepeff:{label:'Efficacité du sommeil',unit:'%',icon:'ti-chart-bar',short:'efficacité du sommeil',chart:'line',color:'#2EE05C',
+ sleepeff:{label:'Efficacité du sommeil',unit:'%',icon:'ti-chart-bar',short:'efficacité du sommeil',chart:'line',color:'#19EC06',
   val:function(k){var n=sleepNight(k);return n&&n.efficiency!=null?n.efficiency:null},
-  verdict:function(v){return v>=90?{t:'Optimal',c:'#2EE05C'}:v>=80?{t:'Suffisant',c:'#8A8580'}:{t:'À améliorer',c:'#FF9500'}},
-  bd:{title:'Analyse de l\'efficacité du sommeil',bands:[{l:'Optimal (90 %+)',f:function(v){return v>=90},c:'#2EE05C'},{l:'Suffisant (80-89 %)',f:function(v){return v>=80},c:'#C9C5BC'},{l:'Insuffisant (<80 %)',f:function(v){return true},c:'#FF9500'}]},
+  verdict:function(v){return v>=90?{t:'Optimal',c:'#19EC06'}:v>=80?{t:'Suffisant',c:'#8A8580'}:{t:'À améliorer',c:'#FFDE00'}},
+  bd:{title:'Analyse de l\'efficacité du sommeil',bands:[{l:'Optimal (90 %+)',f:function(v){return v>=90},c:'#19EC06'},{l:'Suffisant (80-89 %)',f:function(v){return v>=80},c:'#C9C5BC'},{l:'Insuffisant (<80 %)',f:function(v){return true},c:'#FFDE00'}]},
   sent:function(av,a30,r){return 'Ta efficacité moyenne du sommeil ('+av+' %) '+(r==='M'?'ce mois-ci ':'')+(a30!=null?(av>=a30?'est supérieure':'est inférieure')+' à ta moyenne de '+a30+' % des 30 derniers jours.':'.')},
   explT:'Qu\'est-ce que l\'efficacité du sommeil ?',
   explP:'L\'efficacité du sommeil est le pourcentage de temps réellement endormi pendant que tu es au lit (temps endormi ÷ temps au lit). Au-delà de 85 %, c\'est excellent : tu passes peu de temps éveillé. Une efficacité basse traduit des réveils fréquents — un environnement sombre, frais et calme, et des horaires réguliers l\'améliorent nettement.'},
  sleepreg:{label:'Régularité du sommeil',unit:'%',icon:'ti-moon',short:'régularité du sommeil',chart:'bar',barCol:'#9BA0E8',moy:true,
   val:function(k){var s=DB.get('sensor_'+k,null);if(!s||s.bedMin==null)return null;var a=[];for(var i=1;i<=4;i++){var p=DB.get('sensor_'+tk2off(k,-i),null);if(p&&p.bedMin!=null)a.push(p.bedMin)}if(a.length<2)return null/* avant : 80 invente, qui entrait ensuite dans les moyennes 7j/30j */;var m=a.reduce(function(x,y){return x+y},0)/a.length,dev=Math.abs(s.bedMin-m);return Math.max(40,Math.min(100,Math.round(100-dev/3)))},
-  verdict:function(v){return v>=80?{t:'Optimal',c:'#2EE05C'}:v>=70?{t:'Correct',c:'#8A8580'}:{t:'Irrégulier',c:'#FF9500'}},
-  bd:{title:'Analyse de la régularité du sommeil',bands:[{l:'Optimal (80 %+)',f:function(v){return v>=80},c:'#2EE05C'},{l:'Suffisant (70-79 %)',f:function(v){return v>=70},c:'#C9C5BC'},{l:'Insuffisant (<70 %)',f:function(v){return true},c:'#FF9500'}]},
+  verdict:function(v){return v>=80?{t:'Optimal',c:'#19EC06'}:v>=70?{t:'Correct',c:'#8A8580'}:{t:'Irrégulier',c:'#FFDE00'}},
+  bd:{title:'Analyse de la régularité du sommeil',bands:[{l:'Optimal (80 %+)',f:function(v){return v>=80},c:'#19EC06'},{l:'Suffisant (70-79 %)',f:function(v){return v>=70},c:'#C9C5BC'},{l:'Insuffisant (<70 %)',f:function(v){return true},c:'#FFDE00'}]},
   sent:function(av,a30,r){return 'Ta régularité moyenne ('+av+' %) '+(a30!=null?(av>=a30?'est supérieure':'est inférieure')+' à ta moyenne de '+a30+' % des 30 derniers jours.':'.')},
   explT:'Qu\'est-ce que la régularité du sommeil ?',
   explP:'La régularité compare l\'heure de coucher et de lever de la nuit passée à celles des nuits précédentes. Des horaires constants synchronisent ton horloge interne : tu t\'endors plus vite, ton sommeil profond augmente et ta récupération s\'améliore. C\'est l\'un des leviers les plus simples et les plus puissants.'},
  sleepdebt:{label:'Dette de sommeil',unit:'',icon:'ti-moon-stars',short:'dette de sommeil',chart:'bar',moy:true,timefmt:true,
   val:function(k){var s=DB.get('sensor_'+k,null);if(!s||!s.sleepMin)return null;var need=flBesoinJour(k).min;return Math.max(0,(need-s.sleepMin)/60)},
-  barFn:function(v){return v<0.5?'#2EE05C':v<0.75?'#FF9500':'#F0492E'},
-  verdict:function(v){return v<0.5?{t:'Faible',c:'#2EE05C'}:v<0.75?{t:'Modérée',c:'#FF9500'}:{t:'Élevée',c:'#FF2D3A'}},
-  bd:{title:'Explications de la dette de sommeil',bands:[{l:'Faible (<0:30)',f:function(v){return v<0.5},c:'#2EE05C'},{l:'Modérée (0:30-0:45)',f:function(v){return v<0.75},c:'#FF9500'},{l:'Élevée (>0:45)',f:function(v){return true},c:'#F0492E'}]},
+  barFn:function(v){return v<0.5?'#19EC06':v<0.75?'#FFDE00':'#F0492E'},
+  verdict:function(v){return v<0.5?{t:'Faible',c:'#19EC06'}:v<0.75?{t:'Modérée',c:'#FFDE00'}:{t:'Élevée',c:'#FF0026'}},
+  bd:{title:'Explications de la dette de sommeil',bands:[{l:'Faible (<0:30)',f:function(v){return v<0.5},c:'#19EC06'},{l:'Modérée (0:30-0:45)',f:function(v){return v<0.75},c:'#FFDE00'},{l:'Élevée (>0:45)',f:function(v){return true},c:'#F0492E'}]},
   sent:function(av,a30,r){return 'Ta dette de sommeil moyenne ('+hHM(av)+') '+(r==='M'?'ce mois-ci ':'')+(a30!=null?(av<=a30?'est inférieure':'est supérieure')+' à ta moyenne de '+hHM(a30)+' des 30 derniers jours. '+(av<=a30?'Beau progrès.':'À surveiller.'):'.')},
   explT:'Qu\'est-ce que la dette de sommeil ?',
   explP:'La dette de sommeil est le manque accumulé quand tu dors moins que ton besoin, nuit après nuit. En dessous de 30-45 min, c\'est optimal. Une dette élevée pèse sur la concentration, l\'humeur, l\'immunité et la performance. Même 10-15 min de sommeil en plus par nuit la réduisent — évite les grasses matinées et les longues siestes tardives.'},
  effort:{label:'Effort du jour',unit:'',icon:'ti-bolt',short:'effort',chart:'bar',dec:true,moy:true,yMax:21,yticks:[0,7,14,21],
   val:function(k){return loadStrain(k)},
-  barFn:function(v){return v>18?'#F0492E':v>14?'#FF9500':v>10?'#3FA0E0':'#6C7BD6'},
-  verdict:function(v){return v>18?{t:'Très intense',c:'#FF2D3A'}:v>14?{t:'Vigoureux',c:'#FF9500'}:v>10?{t:'Modéré',c:'#2E78B5'}:{t:'Léger',c:'#5A52B5'}},
-  bd:{title:'Analyse de l\'effort',bands:[{l:'Léger (<10)',f:function(v){return v<10},c:'#6C7BD6'},{l:'Modéré (10-14)',f:function(v){return v<=14},c:'#3FA0E0'},{l:'Vigoureux (14-18)',f:function(v){return v<=18},c:'#FF9500'},{l:'Très intense (>18)',f:function(v){return true},c:'#F0492E'}]},
+  barFn:function(v){return v>18?'#F0492E':v>14?'#FFDE00':v>10?'#3FA0E0':'#6C7BD6'},
+  verdict:function(v){return v>18?{t:'Très intense',c:'#FF0026'}:v>14?{t:'Vigoureux',c:'#FFDE00'}:v>10?{t:'Modéré',c:'#2E78B5'}:{t:'Léger',c:'#5A52B5'}},
+  bd:{title:'Analyse de l\'effort',bands:[{l:'Léger (<10)',f:function(v){return v<10},c:'#6C7BD6'},{l:'Modéré (10-14)',f:function(v){return v<=14},c:'#3FA0E0'},{l:'Vigoureux (14-18)',f:function(v){return v<=18},c:'#FFDE00'},{l:'Très intense (>18)',f:function(v){return true},c:'#F0492E'}]},
   sent:function(av,a30,r){return 'Ton effort moyen '+(r==='M'?'ce mois-ci':r==='S'?'cette semaine':'sur cette période')+' ('+(Math.round(av*10)/10).toString().replace('.',flSeparateurDecimal())+') '+(a30!=null?(av<a30?'est inférieur':'est supérieur')+' à ta moyenne de '+(Math.round(a30*10)/10).toString().replace('.',flSeparateurDecimal())+' des 30 derniers jours.':'.')},
   explT:'L\'effort du jour, qu\'est-ce que c\'est ?',
   explP:'L\'effort mesure la charge totale imposée à ton corps sur la journée, cardio et musculaire, sur une échelle de 0 à 20 inspirée de l\'échelle de Borg. Léger (0-9) : récupération active. Modéré (10-13) : bon équilibre. Élevé (14-17) : progrès mais récup plus lente. Intense (18-20) : gains maximaux, mais risque accru — à alterner avec du repos.'},
@@ -94,7 +94,7 @@ const TREND={
  sleepresto:{label:'Sommeil réparateur (%)',unit:'%',icon:'ti-heart-rate-monitor',short:'sommeil réparateur',chart:'bar',moy:true,grp:'sommeil',
   val:function(k){var n=sleepNight(k);if(!n||!n.asleep)return null;return Math.round(n.restorative/n.asleep*100)},
   barFn:function(v){return v>=45?'#6E6BFF':v>=30?'#A9A6F5':'#C9C5BC'},
-  verdict:function(v){return v>=45?{t:'Élevé',c:'#5A52B5'}:v>=30?{t:'Suffisant',c:'#8A8580'}:{t:'Faible',c:'#FF9500'}},
+  verdict:function(v){return v>=45?{t:'Élevé',c:'#5A52B5'}:v>=30?{t:'Suffisant',c:'#8A8580'}:{t:'Faible',c:'#FFDE00'}},
   bd:{title:'Analyse du sommeil réparateur',bands:[{l:'Élevé (45 %+)',f:function(v){return v>=45},c:'#6E6BFF'},{l:'Suffisant (30-45 %)',f:function(v){return v>=30},c:'#A9A6F5'},{l:'Faible (<30 %)',f:function(v){return true},c:'#C9C5BC'}]},
   sent:function(av,a30,r){return 'En moyenne, '+av+' % de ton sommeil a été réparateur (profond + paradoxal) '+(r==='M'?'ce mois-ci':r==='S'?'cette semaine':'sur cette période')+(a30!=null?', '+(av>=a30?'au-dessus':'en dessous')+' de tes '+a30+' % habituels.':'.')},
   explT:'Qu\'est-ce que le sommeil réparateur ?',
@@ -106,7 +106,7 @@ const TREND={
      sans qu'aucun sommeil ait manque. */
   stackVals:function(k){var n=sleepNight(k);if(!n||n.stadesIndetermines)return null;return {deep:(n.deep||0)/60,rem:(n.rem||0)/60}},
   val:function(k){var n=sleepNight(k);return n?n.restorative/60:null},
-  verdict:function(v){return v>=3.5?{t:'Élevé',c:'#5A52B5'}:v>=2.5?{t:'Suffisant',c:'#8A8580'}:{t:'Faible',c:'#FF9500'}},
+  verdict:function(v){return v>=3.5?{t:'Élevé',c:'#5A52B5'}:v>=2.5?{t:'Suffisant',c:'#8A8580'}:{t:'Faible',c:'#FFDE00'}},
   sent:function(av,a30,r){return 'Tu as cumulé en moyenne '+hHM(av)+' de sommeil réparateur '+(r==='M'?'ce mois-ci':r==='S'?'cette semaine':'sur cette période')+' (profond + paradoxal)'+(a30!=null?', '+(av>=a30?'plus':'moins')+' que tes '+hHM(a30)+' habituels.':'.')},
   explT:'Qu\'est-ce que le sommeil réparateur ?',
   explP:'Le sommeil profond (SOL) répare le corps : muscles, hormones, immunité. Le sommeil paradoxal (SP/REM) consolide la mémoire et régule les émotions. Empilés ici nuit par nuit, ils forment ton sommeil réparateur total. Vise au moins 1h30 à 2h de profond et autant de paradoxal : c\'est cette base, plus que la durée totale, qui détermine à quel point tu te réveilles régénéré.'},
@@ -119,7 +119,7 @@ const TREND={
   explP:'C\'est le temps cumulé passé en renforcement musculaire (muscu, renfo, rameur, CrossFit). Sous tension, le muscle se micro-déchire puis se reconstruit plus fort pendant la récup. Vise au moins 90 minutes par semaine : c\'est le seuil au-delà duquel les gains de force et de densité osseuse deviennent nets. Le repos entre deux séances compte autant que la séance — c\'est là que le muscle pousse.'},
  vo2:{label:'VO₂ max',unit:'mL/kg/min',icon:'ti-lungs',short:'VO₂ max',chart:'line',color:'#3FA0E0',foot:'Estimée à partir de ta FC au repos — pour une valeur exacte, fie-toi à un test en laboratoire.',
   val:function(k){var s=sensorOf(k);if(!s||s.rhr==null)return null;var hrMax=208-0.7*getProfile().age;return Math.round(15.3*hrMax/s.rhr)},
-  verdict:function(v){return v>=52?{t:'Excellent',c:'#2EE05C'}:v>=45?{t:'Bon',c:'#2E78B5'}:v>=38?{t:'Correct',c:'#8A8580'}:{t:'À développer',c:'#FF9500'}},
+  verdict:function(v){return v>=52?{t:'Excellent',c:'#19EC06'}:v>=45?{t:'Bon',c:'#2E78B5'}:v>=38?{t:'Correct',c:'#8A8580'}:{t:'À développer',c:'#FFDE00'}},
   sent:function(av,a30,r){return 'Ta VO₂ max estimée ('+av+' mL/kg/min) '+(a30!=null?(av>=a30?'progresse':'recule légèrement')+' vs tes '+a30+' habituels.':'reflète ta condition cardiovasculaire.')+' Plus elle est haute, plus ton cœur, tes poumons et tes muscles travaillent ensemble.'},
   explT:'Qu\'est-ce que la VO₂ max ?',
   explP:'La VO₂ max est la quantité maximale d\'oxygène que ton corps peut utiliser à l\'effort. C\'est l\'indicateur de référence de la condition physique et de la longévité. FLINT l\'estime à partir de ta FC au repos (une FC repos basse ↔ une VO₂ max haute). Elle baisse naturellement avec l\'âge, mais l\'endurance et le fractionné la maintiennent — chaque point gagné, c\'est de la résilience en plus.'},
@@ -203,10 +203,10 @@ function metrendInfo(){var e=document.getElementById('tExplCard');if(e)e.scrollI
 
 function metKeyDate(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
 
-function vIcon(c){return (c==='#2EE05C'||c==='#2EE05C'||c==='#5A52B5')?'ti-point':(c==='#F0492E'||c==='#FF2D3A')?'ti-sparkles':(c==='#3FA0E0'||c==='#2E78B5')?'ti-arrow-down':'ti-minus'}
+function vIcon(c){return (c==='#19EC06'||c==='#19EC06'||c==='#5A52B5')?'ti-point':(c==='#F0492E'||c==='#FF0026')?'ti-sparkles':(c==='#3FA0E0'||c==='#2E78B5')?'ti-arrow-down':'ti-minus'}
 
 function dayVerdict(M,v,b){if(v==null)return null;
- if(b&&b.sd>0){var z=(v-b.m)/b.sd;if(M.lowerIsBetter)z=-z;var lvl=z>=1.05?3:z>=0.3?2:z>=-0.7?1:0;return [{t:'Faible',c:'#3FA0E0',i:'ti-arrow-down'},{t:'Correct',c:'#8A8580',i:'ti-minus'},{t:'Bon',c:'#2EE05C',i:'ti-point'},{t:'Excellent',c:'#F0492E',i:'ti-sparkles'}][lvl]}
+ if(b&&b.sd>0){var z=(v-b.m)/b.sd;if(M.lowerIsBetter)z=-z;var lvl=z>=1.05?3:z>=0.3?2:z>=-0.7?1:0;return [{t:'Faible',c:'#3FA0E0',i:'ti-arrow-down'},{t:'Correct',c:'#8A8580',i:'ti-minus'},{t:'Bon',c:'#19EC06',i:'ti-point'},{t:'Excellent',c:'#F0492E',i:'ti-sparkles'}][lvl]}
  if(M.verdict){var o=M.verdict(v);return {t:o.t,c:o.c,i:vIcon(o.c)}}return null}
 
 function trendBarSVG(pts,avg,range,M){var W=330,H=215,padL=36,padR=12,padT=20,padB=26,col=M.barCol||'#F0492E',pct=M.unit==='%';
@@ -254,7 +254,7 @@ function trendChartSVG(pts,bLo,bHi,range,coral){coral=coral||'#F0492E';var W=330
  if(range==='S'){pts.forEach(function(p,i){if(p.v==null)return;ph+='<text x="'+X(i).toFixed(1)+'" y="'+(Y(p.v)-11).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+coral+'">'+p.v+'</text><circle cx="'+X(i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="4.5" fill="#fff" stroke="'+coral+'" stroke-width="2.3"/>'})}
  else if(range==='M'){var li=-1;for(var i=pts.length-1;i>=0;i--){if(pts[i].v!=null){li=i;break}}if(li>=0)ph+='<text x="'+(X(li)-5).toFixed(1)+'" y="'+(Y(pts[li].v)-9).toFixed(1)+'" text-anchor="end" font-size="11.5" font-weight="700" fill="'+coral+'">'+pts[li].v+'</text><circle cx="'+X(li).toFixed(1)+'" cy="'+Y(pts[li].v).toFixed(1)+'" r="4.5" fill="#fff" stroke="'+coral+'" stroke-width="2.3"/>'}
  var seg='';
- if(range==='6M'){var groups={};pts.forEach(function(p,i){if(p.v==null)return;var m=p.date.getFullYear()+'-'+p.date.getMonth();(groups[m]=groups[m]||[]).push({i:i,v:p.v})});var prevA=null;Object.keys(groups).forEach(function(kk){var g=groups[kk],a=g.reduce(function(x,b){return x+b.v},0)/g.length,x0=X(g[0].i),x1=X(g[g.length-1].i),y=Y(a),pc=prevA!=null&&prevA>0?Math.round((a-prevA)/prevA*100):null,col=pc==null?'#8A8580':pc>0?'#2EE05C':pc<0?'#E0930A':'#8A8580',xm=(x0+x1)/2;seg+='<line x1="'+x0.toFixed(1)+'" y1="'+y.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+col+'" stroke-width="3" stroke-linecap="round"/><text x="'+xm.toFixed(1)+'" y="'+(y-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="800" fill="#161512">'+Math.round(a)+'</text>'+(pc!=null?'<text x="'+xm.toFixed(1)+'" y="'+(y+15).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="800" fill="'+col+'">'+(pc>0?'+':'')+pc+'%</text>':'');prevA=a})}
+ if(range==='6M'){var groups={};pts.forEach(function(p,i){if(p.v==null)return;var m=p.date.getFullYear()+'-'+p.date.getMonth();(groups[m]=groups[m]||[]).push({i:i,v:p.v})});var prevA=null;Object.keys(groups).forEach(function(kk){var g=groups[kk],a=g.reduce(function(x,b){return x+b.v},0)/g.length,x0=X(g[0].i),x1=X(g[g.length-1].i),y=Y(a),pc=prevA!=null&&prevA>0?Math.round((a-prevA)/prevA*100):null,col=pc==null?'#8A8580':pc>0?'#19EC06':pc<0?'#E0930A':'#8A8580',xm=(x0+x1)/2;seg+='<line x1="'+x0.toFixed(1)+'" y1="'+y.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+col+'" stroke-width="3" stroke-linecap="round"/><text x="'+xm.toFixed(1)+'" y="'+(y-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="800" fill="#161512">'+Math.round(a)+'</text>'+(pc!=null?'<text x="'+xm.toFixed(1)+'" y="'+(y+15).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="800" fill="'+col+'">'+(pc>0?'+':'')+pc+'%</text>':'');prevA=a})}
  var selm='';if(_tSel!=null&&pts[_tSel]&&pts[_tSel].v!=null){var si=_tSel;selm='<line x1="'+X(si).toFixed(1)+'" y1="'+padT+'" x2="'+X(si).toFixed(1)+'" y2="'+(H-padB)+'" stroke="'+coral+'" stroke-width="1.4" stroke-dasharray="3 3"/><circle cx="'+X(si).toFixed(1)+'" cy="'+Y(pts[si].v).toFixed(1)+'" r="6" fill="'+coral+'"/>'}
  var taps='';if(range!=='6M'){var bw=(W-padL-padR)/(pts.length-1);pts.forEach(function(p,i){if(p.v==null)return;taps+='<rect x="'+(X(i)-bw/2).toFixed(1)+'" y="'+padT+'" width="'+bw.toFixed(1)+'" height="'+(H-padT-padB)+'" fill="transparent" style="cursor:pointer" onclick="trendSelect('+i+')"/>'})}
  var firstI=-1,lastI=-1;pts.forEach(function(p,i){if(p.v!=null){if(firstI<0)firstI=i;lastI=i}});

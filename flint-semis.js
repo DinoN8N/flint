@@ -226,7 +226,7 @@ function flSeedDemoDays(n,fut){if(flRefuseSemis('flSeedDemoDays'))return;
      Nutrition l'affichait en démo (vu sur l'émulateur Android, même moteur).
      `m.time` est une clé « HH:MM » relue et comparée (cf. flNfmt). */
   function push(tab,salt,h,mn){var x=tab[Math.floor(r(salt)*tab.length)];
-   meals.push({name:x[0],kcal:x[1],prot:x[2],carb:x[3],fat:x[4],time:h+':'+('0'+mn).slice(-2),demo:true});}
+   meals.push({name:(typeof flT==='function'?flT(x[0]):x[0]),kcal:x[1],prot:x[2],carb:x[3],fat:x[4],time:h+':'+('0'+mn).slice(-2),demo:true});}
   if(mr>0.12){
    push(PD,'m1','08',5+Math.floor(r('t1')*40));
    push(DJ,'m2','12',20+Math.floor(r('t2')*35));
@@ -381,7 +381,7 @@ function flSeedTest(){try{if(flRefuseSemis('flSeedTest'))return;
  var SN=[['Amandes',290,10,10,24],['Skyr & banane',280,22,38,4],['Barre céréales',210,6,32,7],['Fruit & carré chocolat',190,2,34,6]];
  function jit(m,p){return Math.max(1,Math.round(m*(0.86+((p*37)%29)/100)));}
  for(var i2=1;i2<=34;i2++){var k2=tk(-i2),ms=[];
-  function pick(P,sh){var r=P[(i2*3+sh)%P.length];return {name:r[0],kcal:jit(r[1],i2+sh),prot:jit(r[2],i2+sh+1),carb:jit(r[3],i2+sh+2),fat:jit(r[4],i2+sh+3)};}
+  function pick(P,sh){var r=P[(i2*3+sh)%P.length];return {name:(typeof flT==='function'?flT(r[0]):r[0]),kcal:jit(r[1],i2+sh),prot:jit(r[2],i2+sh+1),carb:jit(r[3],i2+sh+2),fat:jit(r[4],i2+sh+3)};}
   var b1=pick(PD,0);b1.time='0'+(7+i2%2)+':'+(i2%2?'40':'15');ms.push(b1);
   if((i2*11)%10!==4){var d1=pick(DJ,1);d1.time='12:'+((i2*7)%50<10?'0':'')+((i2*7)%50);ms.push(d1);}   /* certains jours sans déjeuner scanné */
   var n1=pick(DN,2);n1.time=(19+i2%2)+':'+((i2*3)%50<10?'0':'')+((i2*3)%50);ms.push(n1);

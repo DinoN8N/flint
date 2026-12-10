@@ -10,7 +10,7 @@
     --ink:#15140F; --ink2:#6E6A62; --faint:#A7A29A;
     --accent:#F0492E; --accentL:#FF6A48; --accentD:#D63A20;
     --peach:#FCE7DF; --track:#ECE7DD; --line:rgba(20,18,12,.08);
-    --green:#2EE05C; --amber:#FF9500; --indigo:#6C7BD6; --exp:#F0492E; --cons:#6C7BD6;
+    --green:#19EC06; --amber:#FFDE00; --indigo:#6C7BD6; --exp:#F0492E; --cons:#6C7BD6;
     --shadow:0 1px 2px rgba(20,18,12,.04),0 10px 26px -12px rgba(20,18,12,.14); --shadowL:0 8px 26px -6px rgba(240,73,46,.30);
     --sh-card:0 1px 2px rgba(20,18,12,.035),0 14px 34px -16px rgba(20,18,12,.16);
     --r:26px; --r-md:18px; --r-lg:24px; --r-xl:28px;
@@ -96,8 +96,8 @@
   header .wbatt svg{font-size:17px;color:#fff;flex:none}
   header .wbatt .wbolt{display:none}
   header .wbatt.charging .wbolt{display:block}
-  header .wbatt span{color:#2EE05C}
-  header .wbatt.mid span{color:#FF9500}
+  header .wbatt span{color:#19EC06}
+  header .wbatt.mid span{color:#FFDE00}
   header .wbatt.low span{color:#F0492E}
   header .logo{height:21px;width:auto;display:block}
   header .hdright{display:flex;align-items:center;gap:11px}
@@ -664,7 +664,7 @@
 .flrecovery .rhring .rval{font-family:'Geist';font-style:normal;line-height:1}
 .flrecovery .rhside{flex:1;min-width:0;position:relative;z-index:1}
 .flrecovery .rhpill{display:inline-flex;align-items:center;gap:7px;border:1px solid #D7E6CC;background:#fff;border-radius:30px;padding:6px 13px;font-size:13px;font-weight:800;color:#2E7D32}
-.flrecovery .rhpill .d{width:8px;height:8px;border-radius:50%;background:#2EE05C;flex:none}
+.flrecovery .rhpill .d{width:8px;height:8px;border-radius:50%;background:#19EC06;flex:none}
 .flrecovery .rhzone{font-size:42px;line-height:.9;margin-top:12px;color:#2E7D32}
 .flrecovery .rhrule{width:38px;height:4px;border-radius:3px;background:#2E7D32;margin:11px 0}
 .flrecovery .rhdesc{font-size:15px;line-height:1.4;color:#6E6A62}
@@ -775,7 +775,7 @@
 .flrecovery .vtile .vti{width:34px;height:34px;border-radius:50%;background:#FBEAE5;display:grid;place-items:center;color:#F0492E;font-size:17px;flex:none}
 .flrecovery .vtile .vtl{flex:1;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#7A756E;line-height:1.05}
 .flrecovery .vtile .tck{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;flex:none}
-.flrecovery .vtile .tck.ok{background:#E7F4E2;color:#2EE05C}
+.flrecovery .vtile .tck.ok{background:#E7F4E2;color:#19EC06}
 .flrecovery .vtile .tck.bad{background:#FBEAE5;color:#F0492E}
 .flrecovery .vtile .vv{font-family:'Geist';font-style:normal;font-size:34px;line-height:.9;color:#161512;display:flex;align-items:baseline;gap:5px}
 .flrecovery .vtile .vv small{font-family:'Switzer','Inter';font-style:normal;font-size:14px;font-weight:700;color:#7C766B}
@@ -798,13 +798,13 @@
 .flrecovery .hmr .hv{font-size:14.5px;font-weight:800;color:#161512;white-space:nowrap}
 .flrecovery .hmr .hv.muted{font-weight:600;color:#7C766B}
 .flrecovery .hmr .hs{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;flex:none}
-.flrecovery .hmr .hs.ok{background:#E7F4E2;color:#2EE05C}
+.flrecovery .hmr .hs.ok{background:#E7F4E2;color:#19EC06}
 .flrecovery .hmr .hs.bad{background:#FBEAE5;color:#F0492E}
 .flrecovery .hmr .hs.none{background:#F0ECE4;color:#B7B2AA}
 .flrecovery .hmleg{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:14px;padding:12px 14px;background:#FBF8F2;border-radius:14px}
 .flrecovery .hmleg>span{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#7A756E}
 .flrecovery .hmleg .hs{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px}
-.flrecovery .hmleg .hs.ok{background:#E7F4E2;color:#2EE05C}
+.flrecovery .hmleg .hs.ok{background:#E7F4E2;color:#19EC06}
 .flrecovery .hmleg .hs.bad{background:#FBEAE5;color:#F0492E}
 
 /* ---- Health Monitor : lignes ---- */

@@ -1398,7 +1398,7 @@ window.flJournalAjust=function(off,zH){
   /* 30 sept. 2026 — la phrase arrive telle quelle à l'écran natif : elle se
      fabrique dans la langue de l'app (le français ne change pas d'un octet). */
   var _L=(typeof flLangue==='function')?flLangue():'fr';
-  var T=function(fr,en,es){return _L==='en'?en:(_L==='es'?es:fr);};
+  var T=function(fr,en,es,de){return _L==='en'?en:(_L==='es'?es:(_L==='de'&&de!=null?de:fr));};
   var _o=Math.min(0,(off||0));
   var j=DB.get('journal_'+tk(_o-1),null);
   var j2=DB.get('journal_'+tk(_o-2),null);
@@ -1414,7 +1414,7 @@ window.flJournalAjust=function(off,zH){
    if(pts<0)out.detail.push({id:'alcool',pts:pts,
     txt:T('alcool ('+(n>1?(j.alcool_n||n)+' verres':'1 verre')+')',
           'alcohol ('+(n>1?(n>=4?'4+':n)+' drinks':'1 drink')+')',
-          'alcohol ('+(n>1?(n>=4?'4+':n)+' copas':'1 copa')+')')});
+          'alcohol ('+(n>1?(n>=4?'4+':n)+' copas':'1 copa')+')','Alkohol ('+(n>1?(n>=4?'4+':n)+' Gläser':'1 Glas')+')')});
   }
   if(j&&j.avion===true){
    var base={'Moins de 3 h':-2,'3 à 6 h':-3,'Plus de 6 h':-5}[j.avion_duree]||-2;
@@ -1423,14 +1423,14 @@ window.flJournalAjust=function(off,zH){
    if(pv<0)out.detail.push({id:'avion',pts:pv,
     txt:T('vol'+(j.avion_duree?' ('+j.avion_duree.toLowerCase()+')':''),
           'flight'+({'Moins de 3 h':' (under 3 h)','3 à 6 h':' (3 to 6 h)','Plus de 6 h':' (over 6 h)'}[j.avion_duree]||''),
-          'vuelo'+({'Moins de 3 h':' (menos de 3 h)','3 à 6 h':' (3 a 6 h)','Plus de 6 h':' (más de 6 h)'}[j.avion_duree]||''))});
+          'vuelo'+({'Moins de 3 h':' (menos de 3 h)','3 à 6 h':' (3 a 6 h)','Plus de 6 h':' (más de 6 h)'}[j.avion_duree]||''),'Flug'+({'Moins de 3 h':' (unter 3 h)','3 à 6 h':' (3 bis 6 h)','Plus de 6 h':' (über 6 h)'}[j.avion_duree]||''))});
   }
   if(j2&&j2.avion===true&&j2.avion_duree==='Plus de 6 h'){
-   out.detail.push({id:'avion2',pts:-2,txt:T('contrecoup du long vol','long-flight after-effect','secuelas del vuelo largo')});
+   out.detail.push({id:'avion2',pts:-2,txt:T('contrecoup du long vol','long-flight after-effect','secuelas del vuelo largo','Nachwirkung des Langstreckenflugs')});
   }
   for(var i2=0;i2<out.detail.length;i2++)out.total+=out.detail[i2].pts;
   if(out.total<-8)out.total=-8;
-  if(out.total<0)out.phrase=T('Journal de bord : ','Evening journal: ','Diario de la noche: ')+out.detail.map(function(d){
+  if(out.total<0)out.phrase=T('Journal de bord : ','Evening journal: ','Diario de la noche: ','Abendjournal: ')+out.detail.map(function(d){
    return d.txt+' '+d.pts+' pts';}).join(' · ');
   return out;
  }catch(e){return {total:0,detail:[],phrase:null};}

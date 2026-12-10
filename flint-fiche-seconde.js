@@ -677,6 +677,29 @@ window.flMemoireSeconde = function (data, dep) {
   }
   pts.sort(function (a, b2) { return a[0] - b2[0]; });
   r.points = pts.length;
+
+  /* 4 déc. 2026 — LE COMPTE DE PAS DE LA SÉANCE DU BRACELET (foot du 3 déc. : « PAS 0 », le bracelet
+     en avait 9 794). Le natif joint `fin` et `pas` du `.sport` ; on les range dans `seancesBracelet`
+     du jour de son début, pour `flPasReleves.seance` (pas.js). Une séance à cheval sur minuit : rien. */
+  try {
+    var PR = window.flPasReleves;
+    if (data.source === 'sport' && data.pas != null && +data.fin > +data.debut && PR && typeof PR.noterSeance === 'function') {
+      var d0 = new Date(+data.debut * 1000), d1 = new Date(+data.fin * 1000);
+      var jk0 = d0.getFullYear() + '-' + (d0.getMonth() + 1) + '-' + d0.getDate();
+      var jk1 = d1.getFullYear() + '-' + (d1.getMonth() + 1) + '-' + d1.getDate();
+      if (jk0 === jk1) {
+        var viv0 = typeof dep.jourVivant === 'function';
+        var w0 = viv0 ? dep.jourVivant(jk0) : (dep.DB.get('watch_' + jk0, null) || {});
+        var rec0 = { debut: +data.debut, fin: +data.fin, pas: +data.pas, kcal: data.kcal,
+                     m0: d0.getHours() * 60 + d0.getMinutes() + d0.getSeconds() / 60,
+                     m1: d1.getHours() * 60 + d1.getMinutes() + d1.getSeconds() / 60 };
+        if (w0 && PR.noterSeance(w0, rec0)) {
+          if (viv0 && typeof dep.sauver === 'function') dep.sauver(jk0); else dep.DB.set('watch_' + jk0, w0);
+          r.pasSeance = Math.round(+data.pas);
+        }
+      }
+    }
+  } catch (e) {}
   if (!pts.length) return r;
 
   /* 1 · la seconde du jour (`hrSec_`) — la fonction filtre elle-même le jour. */
