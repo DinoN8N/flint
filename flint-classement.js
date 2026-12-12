@@ -450,6 +450,26 @@
     var tenus = [], manques = [];
     var z2 = zone2(K);
 
+    /* ═══ 9 déc. 2026 — DES PAS DE L'IPHONE, C'EST UNE MARCHE ══════════════════
+       Dino : « 2 activités sont apparues, très probablement de mon iPhone ; il ne
+       capte pas mes battements, donc c'est juste des pas… il faut les noter comme
+       marches. C'est pas des activités. Faut pas les afficher comme quand la
+       montre détecte une activité avec une augmentation du battement cardiaque. »
+       Le téléphone ne voit que des pas : la cadence, la régularité, le
+       déplacement sont des critères pour départager une marche d'un sport VU AU
+       POIGNET, pas pour juger une poche. Il reste un seul juge : le cœur du
+       bracelet. S'il est monté (au-dessus de la Z2), c'est une activité ; sinon,
+       une marche. Une mesure du cœur démontrée fausse ne compte ni pour ni contre. */
+    if (g.capteur === 'sante') {
+      var hr = (g.loco && g.loco.p90Hr != null) ? g.loco.p90Hr : g.maxHr;
+      if (g.fcIncoherent === true || hr == null || z2 == null) tenus.push('coeurMuet');
+      else if (+hr < z2) tenus.push('coeur');
+      else manques.push('coeur');
+      var mi = !manques.length;
+      return { nom: mi ? 'Marche' : 'Activité', ti: mi ? 'walk' : null,
+               tenus: ['iphone'].concat(tenus), manques: manques };
+    }
+
     /* ═══ À LA MINUTE — la règle du 28 septembre ═══════════════════════════ */
     if (g.loco && g.loco.part != null) {
       /* ① le déplacement : d'où viennent les pas */

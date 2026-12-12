@@ -412,6 +412,13 @@
   window.flEnvoyerSeuilEffort=function(){try{
    var z=(typeof window.flZonesBpm==='function')?window.flZonesBpm(tk()):null;
    var S=window.flSeuilsEffort(z);
+   /* 10 DÉC. 2026 — QUE DU MANUEL (flint-porte.js). Le mode sport automatique
+      s'allumait sur le faux pouls du bracelet au repos (Jessica : 5 LED en
+      continu, sans séance). L'app 1.6 n'a pas d'interrupteur : on lui donne un
+      seuil que personne n'atteint, 220 à l'allumage comme à l'extinction. Elle
+      ne s'allume plus ; allumée, elle rend le quotidien après 10 min ; le Stop
+      d'une séance lancée à la main éteint tout de suite (pouls frais < 220). */
+   if(typeof window.flDetectionAutoCoupee==='function'&&window.flDetectionAutoCoupee())S={bpm:220,entree:220,sortie:220};
    if(!S)return null;
    var cle=S.bpm+'/'+S.entree+'/'+S.sortie;
    var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint;

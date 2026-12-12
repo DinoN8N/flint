@@ -156,9 +156,9 @@ const tmin=s=>{const a=(s||'07:00').split(':').map(Number);return a[0]*60+a[1]};
    (`LangueFlint.code`) et l'injecte dans localStorage à `atDocumentStart` ; on
    ne lit JAMAIS `navigator.language`.
 ═════════════════════════════════════════════════════════════════════════ */
-/* La langue : « fr », « en » ou « es ». Injectée par le natif ; sans elle
+/* La langue : « fr », « en », « es » ou « de » (8 déc. 2026). Injectée par le natif ; sans elle
    (bancs, navigateur de bureau), le français — jamais navigator.language. */
-window.flLangue=function(){try{var l=localStorage.getItem('fl.langue');if(l==='en'||l==='es')return l;}catch(e){}return 'fr';};
+window.flLangue=function(){try{var l=localStorage.getItem('fl.langue');if(l==='en'||l==='es'||l==='de')return l;}catch(e){}return 'fr';};
 /* Les mois et jours ABRÉGÉS du moteur — six tables françaises recopiées dans index.html
    (T_MONL, ngRangeLbl, flActFmt…) qui partaient telles quelles vers le natif (« 12 juil. a las 23:10 »).
    En français, la table EXACTE d'origine (le banc épingle le caractère) ; ailleurs, Intl. Index 0 = janvier / dimanche. */
@@ -192,7 +192,12 @@ var _FL_STRUCT={
      jc:['dom','lun','mar','mié','jue','vie','sáb'],
      ml:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
      mc:['ene','feb','mar','abr','may','jun','jul','ago','sept','oct','nov','dic'],
-     auj:'Hoy',hier:'Ayer',demain:'Mañana'}
+     auj:'Hoy',hier:'Ayer',demain:'Mañana'},
+ de:{jl:['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'],
+     jc:['So','Mo','Di','Mi','Do','Fr','Sa'],
+     ml:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'],
+     mc:['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'],
+     auj:'Heute',hier:'Gestern',demain:'Morgen'}
 };
 function _flS(){return _FL_STRUCT[flLangue()]||_FL_STRUCT.fr;}
 /* Les tableaux sont rendus par COPIE : un appelant qui les réordonne (semaine

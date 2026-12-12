@@ -881,6 +881,17 @@
     if (!T || !T.length || !(fin > deb)) return null;
     var t0 = T[0][0], t1 = T[T.length - 1][2];
     if (deb < t0 - RELEVE_RAMPE || fin > t1 + RELEVE_TROU) return null;
+    /* 4 déc. 2026 — UNE HEURE SANS RELEVÉ N'EST PAS UNE HEURE À ZÉRO PAS. Foot du 3 déc. (19:53 → 22:00),
+       téléphone dans le sac : aucun relevé de 20 h à 22 h. Les compteurs de l'heure n'avaient que 19 h et
+       22 h, il n'existait AUCUN tronçon pour 20 h et 21 h, et la boucle ci-dessous, faute de tronçon, les
+       comptait pour rien : la fiche a écrit « PAS 0 » quand le bracelet en avait compté 9 794. Un morceau
+       de la fenêtre que rien ne couvre pendant plus de RELEVE_TROU minutes : on ne sait pas, on rend null. */
+    var couv = [];
+    for (var c = 0; c < T.length; c++) { var ca = Math.max(T[c][0], deb), cb = Math.min(T[c][2], fin); if (cb > ca) couv.push([ca, cb]); }
+    couv.sort(function (x, y) { return x[0] - y[0]; });
+    var bout = deb;
+    for (var k = 0; k < couv.length; k++) { if (couv[k][0] - bout > RELEVE_TROU) return null; bout = Math.max(bout, couv[k][1]); }
+    if (fin - bout > RELEVE_TROU) return null;
     var tot = 0;
     for (var i = 0; i < T.length; i++) {
       var s = T[i], a = Math.max(s[0], deb), b = Math.min(s[2], fin), dc = s[3] - s[1];
@@ -896,11 +907,59 @@
     return Math.round(tot);
   }
 
-  /* Les pas d'une fenêtre de la journée `w` : le compteur du jour s'il couvre la fenêtre, sinon
-     les compteurs de l'heure. Rend { pas, source } ou null. */
+  /* ═══ 4 déc. 2026 — LE COMPTE DE LA SÉANCE, PAR LE BRACELET LUI-MÊME ═══════════════════════════
+
+     Dino, foot du 3 déc. : « PAS 0 » sur la fiche, 10 576 chez WHOOP. Le téléphone était dans le sac,
+     loin du terrain : aucun relevé du compteur du jour de 19:58 à 22:01. Le bracelet, lui, a tenu sa
+     séance et l'a écrite dans son `.sport` : 19:53:08 → 22:01:41, 9 794 pas (le compteur du jour a
+     avancé de 9 772 sur la même plage). Ce chiffre partait dans `seances-bracelet.jsonl` et nulle part
+     ailleurs ; le natif le joint désormais au pouls à la seconde de la séance (`hrhistory`, source
+     `sport`, champs `fin` et `pas`), et `flMemoireSeconde` le range ici, dans `seancesBracelet` du jour.
+     On le prend quand la fenêtre de l'activité EST cette séance (chaque bord à SEANCE_BORD minutes
+     près) et qu'aucun arrêt ne la coupe : le bracelet compte aussi pendant un arrêt. Sinon, les
+     compteurs, comme avant. Banc : tests/test-pas-seance-bracelet.js. */
+  var SEANCE_BORD = 3;
+
+  /* Range { debut, fin (instants), m0, m1 (minutes du jour), pas, kcal } dans `w.seancesBracelet`.
+     Rend vrai s'il est noté. La même séance relue (même `debut`) remplace l'ancienne. */
+  function noterSeance(w, s) {
+    if (!w || !s) return false;
+    var debut = Math.round(+s.debut), m0 = +s.m0, m1 = +s.m1, pas = Math.round(+s.pas);
+    if (!(debut > 1000000000) || !(m0 >= 0) || !(m1 > m0) || !(m1 <= 1440) || !(pas >= 0)) return false;
+    var rec = { debut: debut, fin: Math.round(+s.fin) || null, m0: Math.round(m0 * 100) / 100,
+                m1: Math.round(m1 * 100) / 100, pas: pas };
+    if (+s.kcal >= 0) rec.kcal = Math.round(+s.kcal);
+    var L = Array.isArray(w.seancesBracelet) ? w.seancesBracelet : (w.seancesBracelet = []);
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].debut === debut) { L[i] = rec; return true; }
+    L.push(rec);
+    L.sort(function (a, b) { return a.debut - b.debut; });
+    if (L.length > 20) L.splice(0, L.length - 20);
+    return true;
+  }
+
+  /* La séance du bracelet qui EST la fenêtre [deb, fin) : { pas, source: 'seanceBracelet' } ou null. */
+  function seanceDuBracelet(w, deb, fin, enPause) {
+    var L = (w && Array.isArray(w.seancesBracelet)) ? w.seancesBracelet : null;
+    if (!L || !(fin > deb)) return null;
+    var best = null, ecart = Infinity;
+    for (var i = 0; i < L.length; i++) {
+      var r = L[i]; if (!r || !(r.m1 > r.m0) || !(r.pas >= 0)) continue;
+      var e0 = Math.abs(r.m0 - deb), e1 = Math.abs(r.m1 - fin);
+      if (e0 > SEANCE_BORD || e1 > SEANCE_BORD) continue;
+      if (e0 + e1 < ecart) { best = r; ecart = e0 + e1; }
+    }
+    if (!best) return null;
+    if (typeof enPause === 'function') for (var m = Math.floor(deb); m < fin; m++) if (enPause(m)) return null;
+    return { pas: best.pas, source: 'seanceBracelet' };
+  }
+
+  /* Les pas d'une fenêtre de la journée `w` : la séance du bracelet si c'est elle, sinon le compteur
+     du jour s'il couvre la fenêtre, sinon les compteurs de l'heure. Rend { pas, source } ou null. */
   function seanceCompteurs(w, deb, fin, enPause) {
     if (!w) return null;
     deb = Math.max(0, +deb); fin = Math.min(1440, +fin);
+    var sb = seanceDuBracelet(w, deb, fin, enPause);
+    if (sb) return sb;
     var r = pasDesTroncons(tronconsJour(w.pasJour), deb, fin, enPause);
     if (r != null) return { pas: r, source: 'compteurJour' };
     r = pasDesTroncons(tronconsHeures(w.pasPhoto, w.pasHeure), deb, fin, enPause);
@@ -908,6 +967,7 @@
   }
   racine.flPasReleves = { noter: noterReleve, tronconsJour: tronconsJour, tronconsHeures: tronconsHeures,
                           pasDesTroncons: pasDesTroncons, seance: seanceCompteurs,
+                          noterSeance: noterSeance, seanceDuBracelet: seanceDuBracelet, BORD: SEANCE_BORD,
                           RAMPE: RELEVE_RAMPE, TROU: RELEVE_TROU };
 
   racine.flPas = { fraicheurPas: fraicheurPas, phraseFraicheur: phraseFraicheur,

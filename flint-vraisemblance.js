@@ -327,7 +327,8 @@ window.flMuscuPoulsEtRepos = function (k) {
        moyenne 81) : tout comptait 3,3 kcal/min parce que le cœur dépassait le repos éveillé (≈ 58). Assis éveillé,
        un cœur à 75-85 est un cœur au repos de JOUR. Le plancher passe donc par une rampe : rien sous repos + 20 % de
        la réserve (≈ 77 chez Dino), le plancher entier à repos + 45 % (≈ 115), linéaire entre les deux. */
-    if (be) { rampe = { zero: rep + 0.20 * be.reserve, plein: rep + 0.45 * be.reserve }; }
+    var R = (rep > 0 && fm && fm.v > rep) ? fm.v - rep : null;
+    if (R > 40) { rampe = { zero: rep + 0.20 * R, plein: rep + 0.45 * R }; }
   } catch (e) {}
   return { hr: hr, bas: bas, rampe: rampe };
 };

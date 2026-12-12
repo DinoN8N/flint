@@ -715,7 +715,7 @@ window.flBraceletDejaVu=function(){try{
 }catch(e){return true;}};   /* dans le doute, pas d'aperçu : il ne doit jamais tomber sur un porteur */
 
 window.flSansBracelet=function(){try{
- if(window.flMontreConnue!==false){if(window.flMontreConnue===true)flBraceletDejaVu();return false;}   /* témoin vrai : le souvenir s'écrit */
+ if(window.flMontreConnue!==false){if(window.flMontreConnue===true){flBraceletDejaVu();if(!window._flDepuisNote)flBraceletDepuisNoter();}return false;}   /* témoin vrai : le souvenir s'écrit ; 9 déc. 2026 — et l'instant où les données commencent, une fois (plus bas) */
  if(typeof flDemoActive==='function'&&flDemoActive())return false;
  try{if(localStorage.getItem('flintDemoData')==='1')return false;}catch(e){}
  var t=(DB&&DB.tampon)?DB.tampon('watch_'):0, m=window._flSansBraceletMemo;
@@ -739,6 +739,162 @@ window.flCaloriesSansBracelet=function(k){
          minutesEffort:0,metaBase:null,metaBaseVecue:null,metaBaseRetiree:0,partJour:null,
          seuil:null,total:null,montre:null,seances:[],seaux:z,seauxOk:false,complet:false,
          manque:'ton bracelet'};
+};
+
+/* ═══ 9 DÉC. 2026 — LES DONNÉES COMMENCENT AVEC LE BRACELET ════════════════════
+   Dino, Félix tout juste inscrit : « il a 1 996 calories, activité de 12 h 26 à
+   13 h 12 et de 13 h 48 à 14 h 10. On n'en a pas besoin. En vrai, on veut les
+   données à partir du moment où on a le bracelet. »
+   D'OÙ ELLES VENAIENT : dès que le bracelet est connu, la porte ci-dessus s'ouvre
+   sur TOUTE la journée — le métabolisme compté depuis minuit (`flCaloriesDetail`,
+   prorata du cadran), les pas de l'iPhone (Santé) en calories comblées et en pas,
+   et les marches que le détecteur tire de ces pas (`detectSessions`, « sante »).
+   LA RÈGLE : un instant, `flBraceletDepuis`, posé UNE fois, la première fois que
+   le moteur voit le bracelet connecté (`flMontreConnue === true`) :
+     · aucune mesure du bracelet dans la base : MAINTENANT, le moment du lien ;
+     · des mesures récentes seulement (rien avant J−2) : la PREMIÈRE d'entre elles —
+       un compte lié avant cette version (Félix), dont personne n'a noté l'heure ;
+     · une mesure du bracelet à J−3 ou avant : 0, un porteur installé. On ne touche
+       à rien : les journées d'avant son bracelet restent les siennes (les 28 au
+       31 juillet de la propriétaire, gardés exprès dans `flCaloriesDetail`).
+   AVANT CET INSTANT : ni dépense, ni pas, ni activité détectée. Les séances
+   DÉCLARÉES (saisie, GPS, geste) restent : on ne retire jamais ce qu'on a écrit.
+   Le sommeil n'est pas concerné : une nuit, il n'y en a qu'avec le bracelet.
+   Le banc : tests/test-depuis-bracelet.js. */
+var FL_DEPUIS_ANCIEN_J=3;
+window.flBraceletDepuis=function(){try{
+ if(window._flDepuisMemo!==undefined)return window._flDepuisMemo;
+ var v=DB.get('flBraceletDepuis',null);
+ return (window._flDepuisMemo=(typeof v==='number'&&v>0)?v:0);
+}catch(e){return 0;}};
+
+/* L'instant le plus tôt qu'une case du bracelet atteste, ou null. Rend 'ancien'
+   dès qu'une mesure tombe à J−3 ou avant : inutile de lire le reste. */
+function _depuisPremiereMesure(){
+ var m0=flMinuitMsDe(tk(0)), limite=m0-(FL_DEPUIS_ANCIEN_J-0.5)*86400000, prem=null;
+ var garder=function(t){if(t!=null&&isFinite(t)&&(prem==null||t<prem))prem=t;};
+ for(var i=0;i<localStorage.length;i++){
+  var k=localStorage.key(i)||'';
+  if(FL_SECOURS_CLES[k])continue;
+  var mh=/^(watch|hrfine|hrbrut)_(\d{4}-\d{1,2}-\d{1,2})$/.exec(k); if(!mh)continue;
+  var mK=flMinuitMsDe(mh[2]); if(mK==null||isNaN(mK))continue;
+  if(mh[1]!=='watch'){if(mK<limite)return 'ancien';continue;}   /* battements fins : le bracelet, mais pas d'heure lisible ici */
+  var raw=localStorage.getItem(k)||'';
+  var sur=/"(hr|actDet|rrH|spo2|temp)":\[\[/.test(raw);
+  if(!sur&&!/"night":\{|"(kcal|steps)":/.test(raw))continue;
+  var w=null; try{w=JSON.parse(raw);}catch(e){continue;}
+  if(!w)continue;
+  var n=w.night, nuit=!!(n&&n.source!=='manuel'&&(+n.sleepMin>0||n.stagesV8||+n.asleep>0));
+  if(!sur&&!nuit&&!(+w.kcal>0)&&!(+w.steps>0))continue;   /* une nuit saisie au crayon ne prouve aucun bracelet */
+  if(mK<limite)return 'ancien';
+  var avant=prem, j;
+  if(w.hr&&w.hr.length)for(j=0;j<w.hr.length;j++){var p=w.hr[j];if(p&&p[0]!=null)garder(mK+(+p[0])*60000);}
+  if(w.actDet&&w.actDet.length)for(j=0;j<w.actDet.length;j++){var c=w.actDet[j];if(c&&+c[0]>0)garder(+c[0]*1000);}
+  if(nuit)garder((typeof n.sleepStart==='number')?n.sleepStart:mK-6*3600000);
+  if(prem===avant&&(sur||+w.kcal>0||+w.steps>0))garder(mK);   /* un compteur sans heure : le début du jour, le plus prudent */
+ }
+ return prem;
+}
+
+window.flBraceletDepuisNoter=function(){try{
+ window._flDepuisNote=1;
+ if(DB.get('flBraceletDepuis',null)!=null)return;
+ if(typeof flDemoActive==='function'&&flDemoActive())return;
+ try{if(localStorage.getItem('flintDemoData')==='1')return;}catch(e){}
+ var p=_depuisPremiereMesure(), now=Date.now();
+ var dep=(p==='ancien')?0:((typeof p==='number'&&p<now)?p:now);
+ DB.set('flBraceletDepuis',dep);
+ window._flDepuisMemo=dep;
+ if(dep>0){
+  try{console.log('[flint] les données commencent avec le bracelet : '+new Date(dep).toString());}catch(e){}
+  flAvantBraceletPurger();
+ }
+}catch(e){}};
+
+/* Pour la journée `k` : 'jour' si elle est tout entière avant le bracelet, la
+   MINUTE (depuis son minuit) où il arrive si c'est ce jour-là, null sinon. */
+window.flAvantBracelet=function(k){try{
+ var dep=flBraceletDepuis(); if(!(dep>0)||!k)return null;
+ var q=String(k).split('-'), m0=flMinuitMsDe(k);
+ var x=new Date(+q[0],+q[1]-1,+q[2]+1), m1=flMinuitMsDe(x.getFullYear()+'-'+(x.getMonth()+1)+'-'+x.getDate());
+ if(m0==null||isNaN(m0)||m1==null||isNaN(m1))return null;
+ if(dep>=m1)return 'jour';
+ if(dep>m0)return Math.floor((dep-m0)/60000);
+ return null;
+}catch(e){return null;}};
+
+/* Une séance que la personne a DÉCLARÉE (saisie, GPS, geste) ne part jamais. */
+function _seanceDeclaree(s){return !!(s&&(s.auto===false||s.gps||s.geste||s.manuel));}
+window.flSansAvantBracelet=function(K,L){try{
+ var a=flAvantBracelet(K); if(a==null||!L||!L.length)return L;
+ return L.filter(function(s){
+  if(!s||_seanceDeclaree(s))return true;
+  if(a==='jour')return false;
+  return !(s.startMin!=null&&+s.startMin<a);
+ });
+}catch(e){return L;}};
+
+/* ═══ 10 DÉC. 2026 — QUE DU MANUEL : LA DÉTECTION AUTOMATIQUE EST COUPÉE ═══════
+
+   Jessica, au micro (Dino avec son téléphone, 1.6) : « une activité détectée ce
+   matin de 10h39 à 11h33… pourtant j'ai pas fait grand-chose, et elle est notée
+   12,1/20 ». Et les 5 LED du mode sport allumées en continu sans séance. Dino :
+   « pour l'instant, on va le désactiver. On fait que du manuel. Parce que là,
+   il croit lire un effort. » Le pouls du bracelet au repos n'est pas fiable
+   (×2 prouvé contre la H10 le 3 déc., activité fantôme à 03:10 le 8 déc.).
+
+   TANT QUE `FL_DETECTION_AUTO` EST FAUX :
+    · plus aucune détection fraîche n'entre dans une journée (pouls, pas de
+      l'iPhone ou du bracelet) — `syncSessions` ;
+    · à partir du 10 déc., une journée ne garde que le DÉCLARÉ : séance lancée ou
+      notée à la main, GPS, geste, nom donné à « C'était quoi ? », et les
+      siestes. Les journées d'avant ne bougent pas ;
+    · plus d'« activité en cours » devinée sur l'accueil (`flActiviteEnCours`) ;
+    · le mode sport automatique reçoit un seuil que personne n'atteint, 220
+      (`flEnvoyerSeuilEffort`) : il ne s'allume plus, et un bracelet allumé
+      repasse au quotidien dans les 10 min. Le Stop d'une séance l'éteint tout
+      de suite (pouls frais sous 220).
+   Les pas, les calories et l'effort du jour restent comptés.
+   RALLUMER : `window.FL_DETECTION_AUTO = true`. Banc : test-que-du-manuel.js. */
+window.FL_DETECTION_AUTO=false;
+window.FL_DETECTION_COUPEE_DEPUIS='2026-12-10';
+window.flDetectionAutoCoupee=function(){return window.FL_DETECTION_AUTO===false;};
+/* Le jour `K` (« 2026-12-9 ») est-il au 10 déc. ou après ? Lu sur le calendrier,
+   jamais en texte (« 2026-12-9 » > « 2026-12-10 » en ordre alphabétique). */
+window.flJourSansDetection=function(K){try{
+ if(!window.flDetectionAutoCoupee())return false;
+ var a=String(K||'').split('-'), b=String(window.FL_DETECTION_COUPEE_DEPUIS).split('-');
+ if(a.length!==3||b.length!==3)return false;
+ var x=new Date(+a[0],+a[1]-1,+a[2]).getTime(), y=new Date(+b[0],+b[1]-1,+b[2]).getTime();
+ return isFinite(x)&&isFinite(y)&&x>=y;
+}catch(e){return false;}};
+function _seanceGardee(s){
+ if(!s)return false;
+ if(_seanceDeclaree(s)||s.type==='nap')return true;
+ var S=s.sources||[];
+ for(var i=0;i<S.length;i++)if(S[i]==='saisie'||S[i]==='user'||S[i]==='tracker')return true;
+ return false;
+}
+window.flSeulementDeclare=function(K,L){try{
+ if(!L||!L.length||!window.flJourSansDetection(K))return L;
+ return L.filter(_seanceGardee);
+}catch(e){return L;}};
+
+window.flAvantBraceletPurger=function(){try{
+ var n=0;
+ for(var d=0;d<=35;d++){
+  var K=tk(-d), L=DB.get('sessions_'+K,null); if(!L||!L.length)continue;
+  var f=flSansAvantBracelet(K,L); if(f.length!==L.length){DB.set('sessions_'+K,f);n+=L.length-f.length;}
+ }
+ if(n)try{console.log('[flint] '+n+' activité(s) d\'avant le bracelet retirée(s)');}catch(e){}
+ try{if(typeof flCaloriesOublier==='function')flCaloriesOublier();}catch(e){}
+ return n;
+}catch(e){return 0;}};
+
+/* Une journée d'avant le bracelet : la forme d'un jour vide, comme sans
+   bracelet, mais sans le nommer — le bracelet est là, il n'était pas encore là. */
+window.flCaloriesAvantBracelet=function(k){
+ var r=flCaloriesSansBracelet(k); r.sansBracelet=false; r.avantBracelet=true; r.manque=null; return r;
 };
 
 /* ═══ 28 SEPT. 2026 — L'ARCHIVE `secours.json` QUITTE LES BASES DES AUTRES ══════
