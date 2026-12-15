@@ -22,6 +22,7 @@ const { extraireMeta, partieSureMeta, estTourQuestion } = require('./_coach-hist
 const { LIBELLES } = require('./_coach-tools');
 const { configClaude, versMessagesClaude, corpsClaude, appelerClaude, ouvrirClaudeFlux, evenementsClaude,
         assembleur, lireMessage, tourModeleOutils, usageJournal } = require('./_coach-claude');
+const { noter } = require('./_releve');
 const { libelleAppel, etapesDesAppels, libellesDuTour, libelleRedaction, extraireBlocs,
         partieSureBlocs, BLOCS_MAX } = require('./_coach-v3');
 const { marquesEnEtudes, partieSureMarques } = require('./_coach-visuel');
@@ -169,6 +170,7 @@ async function repondreClaude(ctx, aides) {
     // 40 s, sous les 45 s de patience de l'app (`delaiMaxS`, CoachReseau.swift) ;
     // un délai dépassé ne se réessaie pas (_coach-claude.js).
     const r = await appelerClaude({ config: claude, corps, delaiMs: 40000, tentatives: 2 });
+    noter(req, { cle: r.cleFin, epuisees: r.epuisees });   // 9 déc. 2026 — pour le relevé (_releve.js)
     const n = r.tentatives || 0;
     if (!r.ok && r.creditEpuise && ctx.repliGemini) {
       journal(req, 'claude-credit-epuise', t0, Object.assign({ repli: 'gemini', parcours: (r.parcours || []).join(' ') }, champs, { gemini: n }));
@@ -206,6 +208,7 @@ async function repondreClaude(ctx, aides) {
   // ne passent jamais dans un `d`, un flux muet se rattrape par un appel JSON,
   // et `fin.texte` fait foi.
   const o = await ouvrirClaudeFlux({ config: claude, corps, delaiMs: 28000, tentatives: 2 });
+  noter(req, { cle: o.cleFin, epuisees: o.epuisees });   // 9 déc. 2026 — pour le relevé (_releve.js)
   let n = o.tentatives || 0;
   if (!o.ok && o.creditEpuise && ctx.repliGemini) {
     journal(req, 'claude-credit-epuise', t0, Object.assign({ repli: 'gemini', parcours: (o.parcours || []).join(' ') }, champs, { gemini: n }));
@@ -278,7 +281,7 @@ async function repondreClaude(ctx, aides) {
       delete corpsBloc.stream;
       const r = await appelerClaude({ config: claude, corps: corpsBloc, delaiMs: 28000, tentatives: 1 });
       n += r.tentatives || 0;
-      if (r.ok) { msg = r.json; lu = lireMessage(msg); }
+      if (r.ok) { noter(req, { cle: r.cleFin }); msg = r.json; lu = lireMessage(msg); }
     }
     const u = usageJournal(msg);
     if (lu.refus) {

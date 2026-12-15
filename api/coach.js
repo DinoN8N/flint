@@ -67,6 +67,8 @@ const { validerInstantane, validerNatif, rendreInstantane, rendreJson, rendreFai
 // n'est appelé (banc : tests/test-coach-or-gemini.js).
 const { configClaude } = require('./_coach-claude');
 const { repondreClaude, REPLI_GEMINI } = require('./_coach-tour-claude');
+// 9 déc. 2026 — le relevé des appels pour l'écran « IA » de FLINT Gestion (dormant sans FLINT_RELEVE_CLE).
+const { noter, releveCoach } = require('./_releve');
 // 1er déc. 2026 — la forme visuelle (un dessin, une phrase), seulement pour l'app qui envoie `ecran`.
 const { OUTIL_LIEN, lireEcran } = require('./_coach-visuel');
 
@@ -556,6 +558,7 @@ module.exports = async function handler(req, res) {
                     blocs: { donnees, profilTexte: profil, faits, memos, anodin, chiffre: body.chiffre, ecran: body.ecran } };
     const systeme = promptSysteme(argsSysteme);
     const toursPris = toursOutilsConsommes(contents);
+    noter(req, { tour: toursPris });
 
     gReq = {
       // Les tours préparés — « function » déjà devenu « user » (Gemini 3).
@@ -652,6 +655,7 @@ module.exports = async function handler(req, res) {
     // (`delaiMaxS`, CoachReseau.swift) : le deuxième modèle n'a que 17 s de
     // patience côté client, les deux suivants servent surtout le journal.
     const g = await appelerGemini({ key, modeles: MODELES, corps: gReq, delaiMs: 28000, tentativesParModele: 1 });
+    noter(req, { gemini: g });
     const gemini = g.tentatives || 0;
     if (!g.ok) {
       journal(req, 'gemini-indisponible', t0, Object.assign({ statut: g.status, tentatives: g.tentatives,
@@ -735,6 +739,7 @@ async function repondreEnFlux(ctx) {
   // Chaque appel à Gemini de CETTE requête, repli compris (`gemini=` au journal).
   let gemini = 0;
   const g = await ouvrirGeminiFlux({ key, modeles: MODELES, corps: gReq, delaiMs: 28000 });
+  noter(req, { gemini: g });
   gemini += g.tentatives || 0;
   if (!g.ok) {
     journal(req, 'flux-indisponible', t0, Object.assign({ statut: g.status, tentatives: g.tentatives,
@@ -892,6 +897,8 @@ function journal(req, mode, t0, extra) {
   const champs = Object.keys(extra || {}).map(k => k + '=' + extra[k]).join(' ');
   console.log('[coach] mode=' + mode + ' ms=' + (Date.now() - t0)
               + ' dev=' + (dev || '-') + (champs ? ' ' + champs : ''));
+  // 9 déc. 2026 — la même ligne, en chiffres, pour l'écran « IA » (aucun contenu, voir _releve.js).
+  releveCoach(req, mode, extra);
 }
 
 // 25 sept. 2026 — les deux règles pures, exposées pour les bancs (le handler

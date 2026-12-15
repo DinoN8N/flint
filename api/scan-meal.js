@@ -13,6 +13,8 @@
 // Ce fichier n'importait rien de `_lib.js` (il a son propre rate-limit, plus
 // ancien) : l'aide de réessai est la première chose qu'il partage avec le Coach.
 const { appelerGemini, plafondJournalier, identiteRequete, entetesSurete, egalConstant, sansCle } = require('./_lib');
+// 9 déc. 2026 — le relevé des appels pour l'écran « IA » de FLINT Gestion (dormant sans FLINT_RELEVE_CLE).
+const { releveScan } = require('./_releve');
 
 // 24 sept. 2026 — LES BORNES DU SCAN. La photo l'était (3 Mo, ci-dessous),
 // le texte l'était (800 caractères) ; le CORPS, lui, ne l'était pas : un
@@ -65,7 +67,7 @@ SCHEMA.required = ['mealName', 'items', 'healthScore'];
 
 const PROMPT = `Tu es un nutritionniste expert en estimation visuelle. Analyse la photo de ce repas.
 Identifie CHAQUE aliment visible séparément (ne regroupe pas tout en un seul item).
-Pour chaque aliment : name (français court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
+Pour chaque aliment : name (court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
 
 OBJECTIF : le nombre de calories le plus JUSTE possible. Ni prudent, ni généreux — exact.
 
@@ -99,9 +101,9 @@ healthNote : justification en une phrase courte.
 
 Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.`;
 
-const PROMPT_TEXT = `Tu es un nutritionniste expert. L'utilisateur décrit son repas en texte libre (français).
+const PROMPT_TEXT = `Tu es un nutritionniste expert. L'utilisateur décrit son repas en texte libre.
 Identifie CHAQUE aliment mentionné séparément (ne regroupe pas tout en un seul item).
-Pour chaque aliment : name (français court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
+Pour chaque aliment : name (court), grams, kcal, prot, carb, fat (grammes), confidence (0-1).
 
 OBJECTIF : le nombre de calories le plus JUSTE possible. Ni prudent, ni généreux — exact.
 
@@ -132,9 +134,22 @@ healthScore : note santé du plat de 1 à 10 (entier), pour un sportif :
 - 1-3 : ultra-transformé, sucré ou friture pure (soda 2, viennoiserie industrielle 3)
 healthNote : justification en une phrase courte.
 
-Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.
+Donne un mealName court. Réponds UNIQUEMENT en JSON conforme au schéma.`;
 
-Description du repas : `;
+// 8 déc. 2026 — LA LANGUE DES NOMS. L'app envoie `langue` (fr, en, es, de) :
+// un repas scanné en allemand doit s'appeler « Hähnchen mit Reis », pas
+// « Poulet riz ». Table fermée, comme LANGUES du Coach : seul un code connu
+// choisit la phrase, rien de ce que le client envoie n'entre dans le prompt.
+// Sans `langue` (app d'avant), ou avec un code inconnu : français, comme avant.
+const LANGUES_SCAN = Object.assign(Object.create(null), {
+  fr: 'français',
+  en: 'anglais',
+  es: 'espagnol',
+  de: 'allemand'
+});
+function consigneLangue(langue) {
+  return `\n\nLANGUE : écris name, mealName et healthNote en ${LANGUES_SCAN[langue] || LANGUES_SCAN.fr}.`;
+}
 
 function cors(res) {
   // no-store + nosniff sur toute réponse (voir `entetesSurete`, _lib.js).
@@ -172,6 +187,7 @@ module.exports = async function handler(req, res) {
   // ce qui est plus large, jamais plus étroit, pour une vraie personne.
   const plafond = await plafondJournalier({ id: identiteRequete(req), portee: 'scan', max: process.env.SCAN_PLAFOND_JOUR || 60 });
   if (plafond.atteint) {
+    releveScan(req, 'plafond');
     return res.status(429).json({ error: 'Beaucoup d\'analyses aujourd\'hui — on reprend demain.' });
   }
 
@@ -203,6 +219,7 @@ module.exports = async function handler(req, res) {
     // ligne qui prouve que le scan borne AUSSI le texte, pas seulement la photo.
     const text = (body && typeof body.text === 'string') ? body.text.trim().slice(0, 800) : '';
     if (!image && !text) return res.status(400).json({ error: 'champ "image" ou "text" manquant' });
+    const langue = (body && typeof body.langue === 'string' && LANGUES_SCAN[body.langue]) ? body.langue : 'fr';
     // 23 sept. 2026 — UN PLAFOND SUR LA PHOTO, PARCE QUE RIEN NE LA BORNAIT.
     // L'app envoie du 1280 px à 0,85 (≈ 200 à 400 Ko en base64) ; rien côté
     // serveur n'empêchait un client de pousser 10 Mo, que Gemini facture au
@@ -221,9 +238,9 @@ module.exports = async function handler(req, res) {
       if (m) { mime = m[1]; image = m[2]; }
       // Une forme fermée, sinon le défaut : `mime` part tel quel à Gemini.
       if (!MIME_FORME.test(String(mime))) mime = 'image/jpeg';
-      parts = [{ text: PROMPT }, { inline_data: { mime_type: mime, data: image } }];
+      parts = [{ text: PROMPT + consigneLangue(langue) }, { inline_data: { mime_type: mime, data: image } }];
     } else {
-      parts = [{ text: PROMPT_TEXT + text }];
+      parts = [{ text: PROMPT_TEXT + consigneLangue(langue) + '\n\nDescription du repas : ' + text }];
     }
 
     const gReq = {
@@ -241,9 +258,12 @@ module.exports = async function handler(req, res) {
     const g = await appelerGemini({ key, modeles: MODELES, corps: gReq, delaiMs: 25000 });
     if (!g.ok) {
       console.log(`[scan] échec après ${g.tentatives} tentative(s), dernier statut ${g.status} (${g.modele || '-'})`);
+      releveScan(req, 'erreur');
       return res.status(502).json({ error: "L'analyse est en panne à l'instant. Réessaie dans un moment.",
                                     gemini: g.status, detail: g.detail });
     }
+    // 9 déc. 2026 — l'appel est payé dès qu'il a répondu, même si la suite ne sait pas le lire.
+    releveScan(req, 'ok', g);
     if (g.modele !== MODELES[0]) console.log(`[scan] servi par le modèle de secours ${g.modele} (${g.tentatives} tentatives)`);
     const j = g.json;
     const txt = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0] && j.candidates[0].content.parts[0].text;

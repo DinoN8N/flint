@@ -86,7 +86,7 @@ console.log('\n2 · Le préfixe ne dépend ni du ton, ni de la langue, ni des do
     verifie(`  … et la queue commence juste après, par LANGUE`,
       tous.every(p => p.slice(pre.length).startsWith('\n\nLANGUE')));
     verifie('  … le préfixe ne nomme aucune langue, aucun titre traduit, aucun ton',
-      !/espagnol|anglais|Por qué|Qué hacer|To do|Ton ENCOURAGEANT|Ton ANALYTIQUE|Ton DIRECT|Pas de coach — juste/.test(pre));
+      !/espagnol|anglais|allemand|Por qué|Qué hacer|To do|Warum|Zu tun|Ton ENCOURAGEANT|Ton ANALYTIQUE|Ton DIRECT|Pas de coach — juste/.test(pre));
     verifie('  … et deux lectures du préfixe rendent la même chaîne', prefixeStatique(mode) === pre);
   }
   verifie('les préfixes v1 et v2 diffèrent (outils, lecture, mémoire, forme)', prefixeStatique('v1') !== prefixeStatique('v2'));
@@ -223,7 +223,7 @@ console.log('\n5 · Aucune phrase des fiches « i » (FL_INFOS) dans le prompt')
 }
 
 console.log('\n6 · Les trois titres sont dans la QUEUE, dans la langue de l\'app');
-for (const langue of ['fr', 'en', 'es']) {
+for (const langue of ['fr', 'en', 'es', 'de']) {
   const T = TITRES[langue];
   for (const mode of MODES) {
     const p = promptSysteme({ ton: 'aucun', langue, mode, blocs: { donnees: 'x' } });
