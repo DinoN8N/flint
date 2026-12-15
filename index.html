@@ -3501,15 +3501,15 @@ window.flCaloriesJour=function(off){try{
 window.flZonesJourLogique=function(off){try{
  if(typeof flZonesJour!=='function')return null;
  var cles=flJourLogiqueCles(off);
- var min=[0,0,0,0,0,0], couv=0, eu=false, base=null;
+ var min=[0,0,0,0,0,0], couv=0, vie=0, eu=false, base=null;   /* 15 déc. 2026 — `vie` : le pouls hors séance sous la zone 1 (flint-zones.js, flVieCourante) */
  for(var i=0;i<cles.length;i++){
   var z=flZonesJour(cles[i]); if(!z)continue;
   eu=true; if(!base)base=z;
   for(var q=0;q<6;q++)min[q]+=(z.min[q]||0);
-  couv+=(z.couvertureMin||0);
+  couv+=(z.couvertureMin||0); vie+=(+z.vie||0);
  }
  if(!eu)return null;
- return {min:min, couvertureMin:couv, cles:cles,
+ return {min:min, couvertureMin:couv, vie:vie, cles:cles,
          fcMax:base.fcMax, fcMaxSource:base.fcMaxSource,
          fcRepos:base.fcRepos, fcReposSource:base.fcReposSource, reserve:base.reserve};
 }catch(e){return null;}};
@@ -3519,7 +3519,7 @@ window.flEffortJour=function(off){try{
  var z=flZonesJourLogique(off);
  if(!z||typeof flEffortDeMinutes!=='function')
   return (typeof loadStrain==='function')?loadStrain(tk(Math.min(0,off|0))):null;
- return flEffortDeMinutes(z.min);
+ return flEffortDeMinutes(z.min,z.vie);
 }catch(e){return null;}};
 
 /* Les entrees de la frise — seances, siestes, repas — de toute la journee
@@ -6195,7 +6195,7 @@ function _flPasseReparation(quand){
     jamais courir derriere la purge. Idempotent (un resume fige ne se reecrit
     pas) et borne : huit lectures memoisees, une ecriture par nuit a figer. */
  try{if(typeof window.flFigerVfcNuit==='function')
-  for(var _v8=0;_v8<8;_v8++)window.flFigerVfcNuit(tk(-_v8));}catch(e){}
+  for(var _v8=0;_v8<8;_v8++)window.flFigerVfcNuit(tk(-_v8)); if(typeof window.flVfcRattraperMontre==='function')window.flVfcRattraperMontre();}catch(e){}   /* 15 déc. 2026 — puis 14 jours pour les nuits restées sans VFC (flint-vfc-source.js) */
  /* v2037 — ET LE SCEAU DE LA RECUPERATION, aux memes occasions. Une nuit dont
     la fenetre de grace se ferme pendant que l app dort ne serait scellee qu au
     prochain regard ; jusque-la, chaque reveil de l app aurait le droit de
@@ -23373,7 +23373,7 @@ function wipeData(){if(!confirm('Vider TOUTES les données (démo incluse) et re
 function exportData(){const dump={};Object.keys(localStorage).forEach(k=>dump[k]=localStorage.getItem(k));const t=JSON.stringify(dump,null,2);try{const blob=new Blob([t],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='flint-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('⬇️ Données exportées (flint-data.json)')}catch(e){try{navigator.clipboard.writeText(t);toast('📋 Données copiées')}catch(e2){toast('Export impossible')}}}
 
 /* ===== Coach IA (réponses fondées sur les données du jour) ===== */
-const APP_VERSION='v3149';
+const APP_VERSION='v3150';
 async function checkUpdate(auto){try{const r=await fetch('sw.js?cb='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/flint-v(\d+)/);if(m){const liveN=+m[1],curN=+((APP_VERSION.match(/(\d+)/)||['0'])[0]);if(liveN>curN){if(auto){forceUpdate();return}const b=document.getElementById('updBanner');if(!b)return;b.style.display='block';b.textContent='⬆️ Nouvelle version (flint-v'+liveN+') — appuie pour mettre à jour'}}}catch(e){}}
 async function forceUpdate(){toast('Mise à jour…');try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k)}}catch(e){}location.replace(location.href.split('?')[0]+'?v='+Date.now())}
 if(!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint)&&(function(){try{return localStorage.getItem('flintForceShell')!=='1';}catch(e){return true;}})())ensureDemo();
@@ -34046,12 +34046,12 @@ window.flDeriverMetriques=function(k,liste){
       zone 0 ne compte que dans une seance » (dansUneSeance) mot pour mot.
       `couv` devient le temps REELLEMENT couvert — ce que ce champ a toujours
       voulu dire, et son unique lecteur en fait un ratio borne a 1. */
-   var min=[0,0,0,0,0,0],couv=0;
+   var min=[0,0,0,0,0,0],couv=0,vie=0;
    var _pd=window.flPoids(pts.map(function(x){return [x[0]*60,x[1]];}));
    /* v1969 — les bornes du jour, lues UNE fois pour toute la boucle : elles ne
       dépendent que de `k`. Deuxième site du même défaut que `flZonesOf` ; la
       règle de zone ne change pas d'un pouce, seul le nombre de lectures. */
-   var _Bj=(typeof flZonesBpm==='function')?flZonesBpm(k):null;
+   var _Bj=(typeof flZonesBpm==='function')?flZonesBpm(k):null; var _vie=(typeof flVieCourante==='function')?flVieCourante(k,repos,_Bj):null;   /* 15 déc. 2026 — l effort du jour a toujours un minimum (flint-zones.js) */
    pts.forEach(function(x,_i){
     var dt=_pd.poids[_i]/60;
     couv+=dt;
@@ -34061,10 +34061,10 @@ window.flDeriverMetriques=function(k,liste){
        v1877 — et les bornes sont celles DE CE JOUR-LA (voir flZonesBpm) : un
        score deja vu ne se recalcule pas avec les zones d aujourd hui. */
     var i=flZoneDeBpm(x[1],k,_Bj);
-    if(i===0){ if(dansUneSeance(x[0]))min[0]+=dt; return; }
+    if(i===0){ if(dansUneSeance(x[0]))min[0]+=dt; else if(_vie)vie+=dt*_vie(x[1]); return; }   /* 15 déc. 2026 — hors séance, la zone 0 compte selon ce que le cœur est monté au-dessus du repos, à partir du 15 déc. (flVieCourante) ; avant, rien, comme le voulait la v1215 */
     min[i]+=dt;
    });
-   return {min:min,couvertureMin:couv,fcMax:fm.v,fcMaxSource:fm.src,
+   return {min:min,couvertureMin:couv,vie:vie,fcMax:fm.v,fcMaxSource:fm.src,
            fcRepos:repos,fcReposSource:(rep&&rep.src)||'jour',reserve:R};}
 
   /* ═══ L EFFORT, CALIBRE SUR QUATRE BRACELETS REELS ════════════════════════
@@ -34179,7 +34179,7 @@ window.flDeriverMetriques=function(k,liste){
 
   loadStrain=function(k){k=k||tk();
    var z=flZonesJour(k); if(!z)return null;        /* pas de courbe, pas de chiffre */
-   return flEffortDeMinutes(z.min);}
+   return flEffortDeMinutes(z.min,z.vie);}
 
   /* LA FORMULE, A UN SEUL ENDROIT. `loadStrain` la lisait sur une journee
      civile ; la journee logique doit pouvoir la lire sur des minutes SOMMEES
@@ -34187,9 +34187,9 @@ window.flDeriverMetriques=function(k,liste){
      coefficients ailleurs aurait cree un second effort, qui aurait derive du
      premier au premier recalibrage — et `test-calibration.js` ne surveille que
      cette ligne-ci. On expose donc la formule au lieu de la dupliquer. */
-  window.flEffortDeMinutes=function(min){
+  window.flEffortDeMinutes=function(min,vie){   /* 15 déc. 2026 — `vie` : minutes pondérées hors séance sous la zone 1, au poids de la zone 0 × FL_EFFORT_VIE_PART (flint-zones.js) */
    if(!min)return null;
-   var s=0;for(var i=0;i<6;i++)s+=FL_POIDS_ZONE[i]*(min[i]||0);
+   var s=(+vie>0)?FL_POIDS_ZONE[0]*(+window.FL_EFFORT_VIE_PART||0)*vie:0;for(var i=0;i<6;i++)s+=FL_POIDS_ZONE[i]*(min[i]||0);
    var v=FL_EFFORT_C*Math.log(1+s);
    return Math.max(0,Math.min(STRAIN_MAX,+v.toFixed(1)));};
 

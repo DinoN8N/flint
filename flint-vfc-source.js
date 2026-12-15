@@ -1049,24 +1049,22 @@ window.flVfcTrouLong = function (mins, am, bm) {
          « et le reste suit » : la récupération se calcule sur cette même VFC.
 
    A · LA MESURE (`flVfcMontreNuit`). La voie « valeurs horaires du bracelet » s'applique à une nuit si :
-       (i)  le logiciel du bracelet est ≥ 2.3.7 pour cette nuit (`flVfcLogicielNuit`) ;
+       (i)  le bracelet n'a pas DIT un logiciel plus ancien que 2.3.7 pour cette nuit (`flVfcLogicielNuit`) ;
        (ii) trois valeurs horaires plausibles au moins (5 à 250 ms) ont leur estampille dans
             ]coucher ; réveil + 60 min] — l'estampille est la FIN de l'heure mesurée (120 = 01:00-02:00).
      La VFC = leur moyenne arithmétique, gardée au dixième. Sous le logiciel 2.3.4 ce même champ valait
      50 à 180 (plafonné à 180) avec des valeurs en journée : une autre échelle, jamais lue ici.
-     La version : `watch_<jour>.logiciel` du jour du réveil (`flPoserLogiciel`). Si la dernière version
-     connue des 7 jours d'avant est PLUS ANCIENNE, c'est le jour de la mise à jour (la nuit a été mesurée
-     sous l'ancien logiciel) : refus, sans regarder la signature (relecture du 21 nov.) ; si aucune n'est
-     connue, la nuit doit montrer la signature ci-dessous. Sans version ce jour-là : la dernière connue
-     des 7 jours d'avant ; et un RATTRAPAGE pour la nuit d'avant l'installation de ce code : quand une
-     version ≥ 2.3.7 est connue pour un jour J, le jour d'avant — UN seul : sept laissaient entrer des
-     nuits de l'ancien logiciel — est tenu pour 2.3.7 si ses valeurs horaires ont la SIGNATURE du nouveau
-     logiciel : toutes ≤ 110 ms, aucune hors du sommeil (`flVfcSignatureNeuve`). Dino : le 21 nov. oui, le 20 non.
+     La version : `watch_<jour>.logiciel` du jour du réveil (`flPoserLogiciel`), sinon la dernière connue des
+     7 jours d'avant. Si celle des 7 jours d'avant est PLUS ANCIENNE, c'est le jour de la mise à jour (la nuit a
+     été mesurée sous l'ancien logiciel) : refus (relecture du 21 nov.). 15 déc. 2026 (Dino) : une version
+     INCONNUE ne refuse plus rien — la signature (≤ 110 ms) et le rattrapage d'un jour sont retirés ; seule une
+     version DITE plus ancienne refuse, et sans version rien d'avant le 21 nov. 2026 (voir `flVfcLogicielNuit`).
      La règle du 4 nov. reste : une valeur qui se répète trois heures n'est pas une mesure
      (`flPuceSansGel`) — un bracelet gelé ne fabrique pas une VFC. LOGICIEL ≥ 2.3.7 RECONNU MAIS MOINS DE TROIS
-     VALEURS (gelé compris) : AUCUNE VFC n'est servie (`flVfcServie` rend l'absence, `flVfcMotif` la dit).
-     TOUT LE RESTE — logiciel plus ancien, inconnu sans signature, jour de la mise à jour, autre bracelet, nuit
-     mêlée à l'ancien bracelet — garde le calcul d'avant AU CENTIÈME : `flVfcServie` rend null. Le témoin du banc.
+     VALEURS (gelé compris) : AUCUNE VFC n'est servie (`flVfcServie` rend l'absence, `flVfcMotif` la dit) ; une version
+     inconnue n'ouvre que la voie horaire (15 déc. : sans trois valeurs, notre RMSSD comme avant). TOUT LE RESTE — logiciel dit plus ancien, jour de la mise à jour, nuit
+     d'avant le 21 nov. 2026, autre bracelet, nuit mêlée à l'ancien bracelet — garde le calcul d'avant AU CENTIÈME :
+     `flVfcServie` rend null. Le témoin du banc.
 
    B · LA PROVENANCE, ET CE QU'ON GARDE EN SILENCE. La VFC servie porte `hrvSrc:'montre'` et la méthode
      `h1` (« montre|fitcare|h1 ») : `baseStat`, le compte des nuits et le Moniteur ne la mêlent à
@@ -1110,7 +1108,7 @@ window.flVfcTrouLong = function (mins, am, bm) {
 window.FL_VFC_MONTRE = {
   LOGICIEL: [2, 3, 7], METH: 'h1', METH_M5: 'm5',   /* 2 déc. 2026 — m5 : la médiane des tranches de 5 min, servie (voir `flVfcMed5Nuit`) */
   MINI: 3, VMIN: 5, VMAX: 250, APRES: 60,          /* la mesure : 3 valeurs de 5 à 250 ms, jusqu'à 60 min après le réveil */
-  AVANT: 7, RATTRAPAGE: 1, SIGNATURE: 110,         /* la version : 7 jours en arrière, UN jour de rattrapage (relecture du 21 nov. : sept laissaient entrer des nuits de l'ancien logiciel), signature ≤ 110 ms */
+  AVANT: 7, DES: '2026-11-21', RATTRAPAGE: 14,     /* 15 déc. 2026 — la version ne fait que REFUSER (dite plus ancienne : le jour même ou la dernière des 7 jours d'avant) ; rien avant le 21 nov. 2026 ; une fois, les nuits des 14 derniers jours restées sans VFC */
   FEN: 30, MINI_REPERE: 2, FERME: 8, A_PRIORI: 0.13, A_PRIORI_N: 8, NUIT_MIN: 240,   /* FERME : une étiquette (« provisoire » en dessous), pas un calcul */
   ORANGE: -0.5, ROUGE: -2,                         /* calibrés sur 547 nuits WHOOP : 379 / 138 / 30 */
   DEMI_VIE: 90
@@ -1159,86 +1157,52 @@ window.flVfcHorairesNuit = function (K, w) {
   } catch (e) { return null; }
 };
 
-/* LA SIGNATURE DU LOGICIEL 2.3.7, pour le seul rattrapage : toutes les valeurs horaires de la journée
-   ≤ 110 ms, et aucune hors du sommeil — la nuit de K, ses autres sommeils (`sommeils`), ou le début
-   de la nuit suivante quand elle commence avant minuit. L'ancien logiciel écrivait une valeur par
-   heure, jour compris, de 50 à 180. Une journée sans valeur ou sans nuit n'a pas de signature. */
-window.flVfcSignatureNeuve = function (K, w) {
-  try {
-    var C = window.FL_VFC_MONTRE; w = w || flsbW(K);
-    if (!w || !flvmFitcare(w)) return false;
-    var L = w.hrvMontre || [], n = w.night;
-    if (!L.length || !n || n.bedMin == null || n.wakeMin == null) return false;
-    var F = [], b = +n.bedMin, r = +n.wakeMin, t0 = flsbMinuit(K);
-    if (b > r) b -= 1440;
-    F.push([b, r + C.APRES]);
-    (w.sommeils || []).forEach(function (s) {
-      if (s && s.debut != null && s.fin != null) F.push([(s.debut - t0) / 60000, (s.fin - t0) / 60000 + C.APRES]);
-    });
-    var K1 = flsbCle(K, 1);
-    if (typeof tk !== 'function' || flvmNum(K1) <= flvmNum(tk(0))) {
-      var n1 = (flsbW(K1) || {}).night;
-      if (n1 && n1.bedMin != null && n1.wakeMin != null) {
-        var b1 = +n1.bedMin, r1 = +n1.wakeMin;
-        if (b1 > r1) F.push([b1, 1440 + r1 + C.APRES]);                 /* commencée ce soir, finie demain */
-        else if (r1 < 0) F.push([1440 + b1, 1440 + r1 + C.APRES]);      /* commencée ET finie ce soir */
-      }
-    }
-    for (var i = 0; i < L.length; i++) {
-      var x = L[i]; if (!x || x[0] == null) continue;
-      var m = +x[0], v = +x[1];
-      if (!(v <= C.SIGNATURE)) return false;
-      var dans = false;
-      for (var j = 0; j < F.length && !dans; j++) dans = (m > F[j][0] && m <= F[j][1]);
-      if (!dans) return false;
-    }
-    return true;
-  } catch (e) { return false; }
-};
+/* ═══ 15 déc. 2026 — LE LOGICIEL NE SERT PLUS QU'À REFUSER ═══════════════════════════════════════════════════════
 
-/* LE LOGICIEL DU BRACELET POUR LA NUIT DE K. `par` : 'jour' (la version du jour du réveil), 'avant'
-   (la dernière connue des 7 jours d'avant), 'rattrapage' (voir l'en-tête), ou null.
+   Dino : « Le bracelet envoie une VFC, c'est celle qu'on donne à nos clients. On est censé récupérer les trucs du
+   bracelet. Pourquoi on relit des logiciels ? » Félix (bracelet depuis le 9 déc.) : « sans VFC » sur la récup, ses
+   valeurs horaires là chaque nuit. Le natif ne dit la version qu'à la CONNEXION (`onLogiciel`, une fois par lien,
+   HistoriqueFitcare.swift) : une app qui garde son lien laisse des jours sans `logiciel` (chez lui, rien du 9 au 13).
+   La porte d'avant exigeait une version connue, sinon une « signature » (toutes ≤ 110 ms, aucune hors du sommeil) et
+   UN jour de rattrapage : elle refusait ses nuits. Signature et rattrapage d'un jour sont RETIRÉS.
 
-   LE JOUR DE LA MISE À JOUR. `watch_<jour>.logiciel` est la DERNIÈRE version vue ce jour-là : le jour
-   où le bracelet passe au 2.3.7, la nuit du matin a été mesurée sous l'ancien logiciel. C'est le
-   20 nov. de Dino — mis à jour vers 18 h, sa nuit porte 80 à 180 et des valeurs jusqu'à 18:01 ; lue
-   comme du 2.3.7, elle aurait servi ~130 ms et ouvert le repère neuf sur une autre échelle. Si les
-   jours d'avant disent une version PLUS ANCIENNE : refus (« miseAJour »), sans regarder la signature ;
-   s'ils ne disent rien (le premier jour du nouveau natif) : la nuit doit montrer la signature. Dès le
-   lendemain, la veille dit 2.3.7 et la version suffit. */
+   LA RÈGLE. La nuit de K est lue (`ok: true`), version connue ou NON, sauf si le bracelet a DIT un logiciel plus
+   ancien que 2.3.7 pour elle (l'ancienne VFC, environ deux fois trop haute) :
+     · le jour du réveil porte une version plus ancienne ;
+     · ou la dernière version connue des 7 jours d'avant (`AVANT`) est plus ancienne — même si le jour du réveil dit
+       2.3.7 : c'est le jour de la mise à jour, la nuit du matin a été mesurée sous l'ancien (« miseAJour », 21 nov.).
+   Et un fait, pas une supposition : sans version dite, rien d'avant le 21 nov. 2026 (`DES` : le 2.3.7 est sorti le 20 au
+   soir ; l'histoire de Dino en 2.3.4, sans version enregistrée, reste hors d'atteinte).
+   Une version inconnue n'ouvre QUE la voie horaire (`flVfcMontreNuit`) : voir `flvmLogicielDit` juste dessous.
+   `par` : 'jour' (version du jour), 'avant' (dernière connue des 7 jours d'avant), 'inconnue' (rien de dit).
+   Les bornes de la mesure ne bougent pas (`flVfcHorairesNuit` : 5 à 250 ms, trois valeurs, le gel du 4 nov.).
+   Banc : tests/test-vfc-version-inconnue.js. */
+function flvmLogicielAu(x) {
+  return (x && x.logiciel) ? window.flLogicielAuMoins(x.logiciel, window.FL_VFC_MONTRE.LOGICIEL) : null;
+}
 window.flVfcLogicielNuit = function (K, w) {
-  var non = { ok: false, par: null, version: null };
   try {
-    var C = window.FL_VFC_MONTRE, d, wk, a, avant = null, vAvant = null;
-    var au = function (x) { return (x && x.logiciel) ? window.flLogicielAuMoins(x.logiciel, C.LOGICIEL) : null; };
+    var C = window.FL_VFC_MONTRE, d, wk = null, avant = null;
     w = w || flsbW(K);
-    a = au(w); if (a === false) return { ok: false, par: null, version: w.logiciel };
-    for (d = 1; d <= C.AVANT && avant == null; d++) {
-      wk = flsbW(flsbCle(K, -d)); avant = au(wk);
-      if (avant != null) vAvant = wk.logiciel;
-    }
-    if (a === true) {
-      if (avant === true) return { ok: true, par: 'jour', version: w.logiciel };
-      /* relecture du 21 nov. — la veille disait un logiciel PLUS ANCIEN : c'est le jour de la mise à jour, la nuit du matin a été
-         mesurée sous l'ancien. Aucune signature ne le rattrape (un bracelet porté la nuit seulement, des valeurs ≤ 110 : elle passait). */
-      if (avant === false) return { ok: false, par: null, version: w.logiciel, raison: 'miseAJour' };
-      if (window.flVfcSignatureNeuve(K, w)) return { ok: true, par: 'jour', version: w.logiciel };
-      return { ok: false, par: null, version: w.logiciel, raison: 'signature' };
-    }
-    if (avant != null) return { ok: avant, par: avant ? 'avant' : null, version: vAvant };
-    /* aucune version sur 7 jours : une nuit d'avant l'installation de ce code ? */
-    if (!window.flVfcSignatureNeuve(K, w)) return non;
-    var auj = (typeof tk === 'function') ? flvmNum(tk(0)) : null;
-    for (d = 1; d <= C.RATTRAPAGE; d++) {
-      var kj = flsbCle(K, d);
-      if (auj != null && flvmNum(kj) > auj) break;
-      wk = flsbW(kj); a = au(wk);
-      if (a != null) return { ok: a, par: a ? 'rattrapage' : null, version: wk.logiciel };
-      if (!window.flVfcSignatureNeuve(kj, wk)) return non;   /* « sans trou » : un jour sans signature arrête la chaîne */
-    }
-    return non;
-  } catch (e) { return non; }
+    var a = flvmLogicielAu(w);
+    if (a === false) return { ok: false, par: null, version: w.logiciel };
+    for (d = 1; d <= C.AVANT && avant == null; d++) { wk = flsbW(flsbCle(K, -d)); avant = flvmLogicielAu(wk); }
+    if (avant === false) return a === true ? { ok: false, par: null, version: w.logiciel, raison: 'miseAJour' }
+                                           : { ok: false, par: null, version: wk.logiciel };
+    if (a === true) return { ok: true, par: 'jour', version: w.logiciel };
+    if (avant === true) return { ok: true, par: 'avant', version: wk.logiciel };
+    if (flvmNum(K) < flvmNum(C.DES)) return { ok: false, par: null, version: null, raison: 'date' };
+    return { ok: true, par: 'inconnue', version: null };
+  } catch (e) { return { ok: false, par: null, version: null }; }
 };
+/* Le 2.3.7 DIT (le jour même ou la veille connue) : ce que la règle du 15 déc. n'ouvre PAS à une version inconnue. Elle ne
+   prend que les valeurs horaires que le bracelet a rendues ; sans elles, rien ne change : l'attente du bracelet et la
+   passerelle de nos battements (`flVfcServie`, 29 nov.), la médiane des 5 min (`flVfcNuitMed5`, 2 déc.) restent au 2.3.7
+   dit, et une nuit sans version ni trois valeurs garde notre RMSSD, comme avant. */
+function flvmLogicielDit(K, w) {
+  var V = window.flVfcLogicielNuit(K, w);
+  return !!(V && V.ok && V.par !== 'inconnue');
+}
 
 /* La variante gardée en silence : chaque heure pesée par ses minutes de sommeil profond, chacune
    × 0,5^((fin de nuit − minute)/90 min). null sans sommeil profond dans ces heures. */
@@ -1367,7 +1331,7 @@ window.flVfcMed5AvantPurge = function (K) {
 };
 /* Vrai quand la nuit de K peut se juger à la médiane : un Fitcare au bracelet 2.3.7. */
 window.flVfcNuitMed5 = function (K, w) {
-  try { return !!(w && w.night && flvmFitcare(w) && window.flVfcLogicielNuit(K, w).ok); } catch (e) { return false; }
+  try { return !!(w && w.night && flvmFitcare(w) && flvmLogicielDit(K, w)); } catch (e) { return false; }
 };
 /* LA BASCULE SE FAIT D'UN BLOC, QUAND L'HABITUDE EST MÛRE. Rejoué sur la base de Dino (moteur entier, 2 déc.) : avec
    3 à 6 nuits de médiane, le repère est encore jeune (rampe (n − 2)/6, a priori 0,13) et la récupération ne gagnait rien
@@ -1393,7 +1357,7 @@ window.flVfcMed5Bascule = function () {
 };
 
 /* LA MESURE. null : pas une nuit Fitcare. `ok:false` dit pourquoi ('valeurs' : moins de trois valeurs
-   horaires dans la nuit ; 'logiciel' : version trop ancienne, ou inconnue sans signature). */
+   horaires dans la nuit ; 'logiciel' : version dite trop ancienne, jour de la mise à jour, ou nuit d'avant le 21 nov. 2026). */
 window.flVfcMontreNuit = function (K, w) {
   try {
     var C = window.FL_VFC_MONTRE; w = w || flsbW(K);
@@ -1435,7 +1399,7 @@ window.flVfcServie = function (K, w, fz) {
        BRACELET (`flVfcCalibrageRR` : les nuits où les deux existent côte à côte, droite des moindres carrés) :
        même échelle, même normale, et une VFC chaque nuit. Sans assez de nuits pour se calibrer, l'absence d'avant.
        Banc : tests/test-vfc-toutes-les-nuits.js. */
-    if (!h.ok && h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok) {
+    if (!h.ok && h.raison === 'valeurs' && flvmLogicielDit(K, w)) {
       var _cal = window.flVfcCalibrageRR(K), _r = (typeof flRmssdNuit === 'function') ? flRmssdNuit(K) : null;
       if (_cal && _r && _r.ok && _r.rmssd > 0) {
         return { v: Math.round((_cal.a + _cal.b * _r.rmssd) * 10) / 10, src: 'montre', m: window.FL_VFC_MONTRE.METH,
@@ -1479,7 +1443,7 @@ window.flVfcAttendBracelet = function (K, w) {
     if (!w || !w.night) return false;
     var fz = w.night.vfcNuit || null; if (fz && fz.src === 'montre') return false;
     var h = window.flVfcMontreNuit(K, w);
-    if (!(h && !h.ok && h.raison === 'valeurs' && window.flVfcLogicielNuit(K, w).ok)) return false;
+    if (!(h && !h.ok && h.raison === 'valeurs' && flvmLogicielDit(K, w))) return false;
     /* 29 nov. 2026 — nos battements ramenés à son échelle servent : on n'attend plus le bracelet (`flVfcServie`) */
     var _r = (typeof flRmssdNuit === 'function') ? flRmssdNuit(K) : null;
     return !(window.flVfcCalibrageRR(K) && _r && _r.ok);
@@ -1515,7 +1479,7 @@ window.flVfcFigerMontre = function (K, w, r) {
     };
     if (!h || !h.ok) {
       /* logiciel ≥ 2.3.7 mais moins de trois valeurs : AUCUNE VFC n'est servie (`flVfcServie`), et le journal le dit — une fois, au figeage */
-      if (auFigeage && h && h.raison === 'valeurs' && fz && fz.v != null && window.flVfcLogicielNuit(K, w).ok) {
+      if (auFigeage && h && h.raison === 'valeurs' && fz && fz.v != null && flvmLogicielDit(K, w)) {
         var Hx = window.flVfcHorairesNuit(K, w), sx = 0;
         ((Hx && Hx.vals) || []).forEach(function (x) { sx += x[1]; });
         dire('aucune (moins de trois valeurs horaires)', (Hx && Hx.vals.length) ? { v: sx / Hx.vals.length, n: Hx.vals.length } : null, null);
@@ -1537,6 +1501,29 @@ window.flVfcFigerMontre = function (K, w, r) {
     dire('bracelet', h, nv.vfcPonderee);
     return true;
   } catch (e) { return false; }
+};
+
+/* ═══ 15 déc. 2026 — LE RATTRAPAGE DES NUITS SANS VFC, SUR 14 JOURS ═══
+   La porte du 15 déc. (`flVfcLogicielNuit` : une version inconnue ne refuse plus) rend leur VFC à des nuits déjà passées ; la passe de réparation
+   (`_flPasseReparation`, index.html) ne refige que les 8 derniers jours. Ici : une nuit Fitcare FINALE des
+   14 jours d'avant aujourd'hui qui n'a PAS de `vfcNuit` est figée par `flVfcFigerMontre` — qui ne figera que
+   si la voie horaire l'accepte (version, trois valeurs). Une fois : une nuit figée ne se réécrit plus. Ne
+   touche qu'à `night.vfcNuit` : ni la respiration, ni les nuits déjà figées, ni les récupérations scellées
+   (`recovFige_*`) — la récup d'aujourd'hui et les suivantes lisent le repère qui se forme. Rend le nombre
+   de nuits figées. Banc : tests/test-vfc-version-inconnue.js. */
+window.flVfcRattraperMontre = function () {
+  var n = 0;
+  try {
+    if (typeof tk !== 'function') return 0;
+    for (var d = 1; d <= window.FL_VFC_MONTRE.RATTRAPAGE; d++) {
+      var K = tk(-d), w = flsbW(K);
+      if (!w || !w.night || !flvmFitcare(w)) continue;
+      if (w.night.vfcNuit && w.night.vfcNuit.v != null) continue;
+      if (typeof window.flNuitCycle === 'function') { var cy = window.flNuitCycle(K); if (cy && cy.etat !== 'finale') continue; }
+      if (window.flVfcFigerMontre(K, w)) n++;
+    }
+  } catch (e) {}
+  return n;
 };
 
 /* ── C · LE REPÈRE ─────────────────────────────────────────────────────────────────────────────────

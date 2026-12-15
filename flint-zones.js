@@ -474,3 +474,36 @@ window.flPicSoutenu = function (pts) {
     return Math.round(meil);
   } catch (e) { return 0; }
 };
+
+/* ═══ 15 déc. 2026 — L'EFFORT DU JOUR A TOUJOURS UN MINIMUM, MÊME SANS SÉANCE LANCÉE ═══════════════════
+   Félix (1.6.1), 15 déc. vers 17 h : « mon effort est à 0, je n'ai pas lancé de séance ; avant j'avais
+   3,8, 4,5, 4,3 ». Dino : « il faut un minimum d'effort toujours » — comme WHOOP, une journée normale
+   sans sport vaut environ 4-5 sur 20, « parce que tu bouges, parce que t'as une augmentation ».
+   LA CAUSE : `flZonesJour` ne comptait la zone 0 QUE dans une séance (v1215, `dansUneSeance`). Hors
+   séance, seules les minutes au-dessus du bas de la zone 1 (repos + 40 % de la réserve) entraient ;
+   depuis que la détection automatique est coupée (10 déc.), plus aucune séance ne s'ouvre seule, et
+   une journée calme qui ne passe jamais la zone 1 valait EXACTEMENT 0,0 (v3144 à v3148, même chiffre).
+   LA RÈGLE : hors séance, une minute SOUS la zone 1 compte selon ce que le cœur est monté au-dessus du
+   repos — q = (pouls − repos) / (bas de zone 1 − repos), borné à [0, 1], AU CARRÉ — et pèse le quart
+   du poids calibré de la zone 0 (`FL_EFFORT_VIE_PART`, lu par `flEffortDeMinutes`). Assis près du
+   repos, presque rien ; debout, en marche, un peu. Le défaut de la v1061 (quatorze heures assis = 14,8
+   sur 20) ne revient pas : au banc, une journée à 72-92 donne 3,8 à 17 h et 5,2 à 23 h, couchée à 56-62 0,5.
+   CE QUI NE BOUGE PAS : les six poids calibrés (`FL_POIDS_ZONE`), l'effort d'une séance
+   (`flEffortSeance` n'a pas de `vie`), les minutes par zone affichées, la nuit (`flPtsEveil` part du
+   réveil) — et un jour d'avant `FL_EFFORT_VIE_DEPUIS` : un score déjà vu ne change plus jamais.
+   Rend la pondération d'un battement (0 à 1), ou null quand la règle ne s'applique pas à ce jour.
+   Banc : tests/test-effort-sans-seance.js. */
+window.FL_EFFORT_VIE_DEPUIS = '2026-12-15';
+window.FL_EFFORT_VIE_PART = 0.25;
+window.flVieCourante = function (k, repos, B) {
+  try {
+    var a = String(k || '').split('-'), d = String(window.FL_EFFORT_VIE_DEPUIS).split('-');
+    if (a.length !== 3 || d.length !== 3) return null;
+    var x = new Date(+a[0], +a[1] - 1, +a[2]).getTime(), y = new Date(+d[0], +d[1] - 1, +d[2]).getTime();   /* sur le calendrier, jamais en texte (« 2026-12-9 » > « 2026-12-15 ») */
+    if (!(isFinite(x) && isFinite(y) && x >= y)) return null;
+    var b1 = B ? +B[0] : NaN;
+    if (!(repos > 0) || !(b1 > repos + 5)) return null;
+    var L = b1 - repos;
+    return function (bpm) { var q = (+bpm - repos) / L; if (!(q > 0)) return 0; if (q > 1) q = 1; return q * q; };
+  } catch (e) { return null; }
+};
