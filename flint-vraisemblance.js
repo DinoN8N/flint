@@ -366,6 +366,60 @@ window.flKcalMuscuPlancher = function (k, s, debut, fin) {
     return r;
   } catch (e) { return null; }
 };
+/* ═══ 12 déc. 2026 — LES SPORTS CALMES ONT UN PLAFOND ══════════════════════
+   Dino : « le Pilates, ça brûle pas des masses de calories ». Le calcul au pouls
+   (Keytel moins le métabolisme) est fait pour l'effort qui consomme de l'oxygène :
+   au Pilates, au yoga, aux étirements, le cœur monte par le gainage et la
+   formule gonfle la dépense. Le Compendium des activités physiques donne
+   3,0 MET au Pilates général, 2,5 au yoga doux, 2,3 aux étirements, 4,0 au yoga
+   le plus dynamique ; on garde le calcul au pouls mais il ne passe jamais
+   3,8 MET (Pilates avancé), net du métabolisme comme la muscu. Une seule règle
+   pour la famille « souplesse » de flint-seances.js. */
+window.FL_MET_CALME_MAX = 3.8;
+window.flEstSportCalme = function (s) {
+  try {
+    if (!s || s.type === 'nap') return false;
+    var n = String(s.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return /pilates|yoga|etirement|stretch|mobilite|souplesse|barre au sol/.test(n);
+  } catch (e) { return false; }
+};
+window.flPlafondCalme = function (k, s, debut, fin, v) {
+  try {
+    if (v == null || !window.flEstSportCalme(s)) return v;
+    var sm = (debut != null) ? debut : s.startMin;
+    if (sm == null && s.start) { var p = String(s.start).split(':'); sm = (+p[0]) * 60 + (+p[1]); }
+    var du = (fin != null && sm != null) ? (fin - sm) : (+s.dur || 0);
+    if (!(du > 0)) return v;
+    var bmr = (typeof flMetaBase === 'function') ? flMetaBase(k) : 0;   /* le corps du jour k (tous les corps, 7 déc.) */
+    if (!(bmr > 0)) return v;
+    return Math.min(v, Math.round((window.FL_MET_CALME_MAX - 1) * bmr / 1440 * du));
+  } catch (e) { return v; }
+};
+/* Le même plafond dans le TOTAL DE LA JOURNÉE : la passe 1 de flCaloriesDetail a crédité
+   chaque minute au pouls (`cardioMin`, net du métabolisme) ; sur la fenêtre d'un sport calme
+   couvert par le bracelet, on retire ce qui dépasse le plafond — la journée et la fiche disent
+   alors le même chiffre. */
+window.flRabotCalmeJour = function (sx, deb, dur, cardioMin, bmr, seaux) {
+  try {
+    if (!window.flEstSportCalme(sx) || !(bmr > 0) || !cardioMin || !(dur > 0)) return 0;
+    var tot = 0;
+    for (var q = deb; q < deb + dur; q++) { var c = ((q % 1440) + 1440) % 1440; if (cardioMin[c] > 0) tot += cardioMin[c]; }
+    var exces = Math.max(0, tot - (window.FL_MET_CALME_MAX - 1) * bmr / 1440 * dur);
+    /* 12 déc. 2026 — LA COURBE SUIT LE RABOT. Le total du jour perdait l'excès, pas les 96
+       quarts d'heure du graphique « au fil du jour » (`_ajout` refuse un négatif) : la courbe
+       montait plus haut que le chiffre. Chaque minute rend sa part de l'excès, au prorata de
+       ce qu'elle avait reçu, dans le quart d'heure où `_ajout` l'avait rangée. */
+    if (exces > 0 && tot > 0 && seaux && seaux.length === 96) {
+      var f = exces / tot;
+      for (var q2 = deb; q2 < deb + dur; q2++) {
+        var c2 = ((q2 % 1440) + 1440) % 1440; if (!(cardioMin[c2] > 0)) continue;
+        var mi = q2 < 0 ? 0 : (q2 > 1439 ? 1439 : q2), b = (mi / 15) | 0;
+        seaux[b] = Math.max(0, seaux[b] - cardioMin[c2] * f);
+      }
+    }
+    return exces;
+  } catch (e) { return 0; }
+};
 /* La même règle, dans la journée (flCaloriesDetail, passe des séances saisies) : une
    minute COUVERTE par le bracelet que l'effort plein n'a pas prise vaut au moins le
    plancher ; le podomètre n'y apporte ensuite que ce qui dépasse (`cardioMin`, v1997). */

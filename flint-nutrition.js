@@ -1179,14 +1179,20 @@ window.flPrudenceApport=function(){try{
  if(bmr>plancher)plancher=Math.round(bmr);
  var w=0;try{w=(typeof flPoidsCorps==='function')?(+flPoidsCorps()||0):0;}catch(e){w=0;}
  if(!(w>0))w=+p.weight||0;
- var h=+p.height||0, imc=(w>0&&h>0)?w/Math.pow(h/100,2):null;
+ var h=(+p.height>=120&&+p.height<=230)?+p.height:0, imc=(w>0&&h>0)?w/Math.pow(h/100,2):null;   /* 7 déc. 2026 — une taille hors 120-230 cm n en est pas une (AUDIT-TOUS-LES-CORPS-7-dec.md, 14) */
  var enceinte=false;
  try{enceinte=(typeof flGrossesseEtat==='function')&&flGrossesseEtat()==='grossesse';}catch(e){}   /* 28 sept. 2026 — une grossesse a une FIN (R3, voir flGrossesseEtat) */
  var raison=(age!=null&&age<18)?'mineur':(enceinte?'grossesse':((imc!=null&&imc<18.5)?'maigreur':null));
  var wRef=(w>0&&h>0)?Math.min(w,25*Math.pow(h/100,2)):w;
+ /* 7 déc. 2026 — SUIVI MÉDICAL CONSEILLÉ quand ce corps dépense moins de 1 200 kcal un jour
+    ordinaire : aucun plan sans supervision ne devrait s'y bâtir, et l'écran doit pouvoir le dire
+    (AUDIT-TOUS-LES-CORPS-7-dec.md, 12). On lit la référence DU JOUR dans son cache, sans la
+    recalculer : la recalculer ici coûtait une lecture de base par appel (budget du Coach). */
+ var _rc=window._flRefCache, _ref=(_rc&&String(_rc.jour||'').indexOf(tk()+'|')===0)?_rc.v:null;
  return {plancher:plancher, sansDeficit:!!raison, raison:raison,
          rythmeMax:(w>0?Math.min(1,0.01*w):1), rythmeMaxPrise:(w>0?Math.min(0.5,0.005*w):0.5),
-         sansSurplus:(imc!=null&&imc>=35), poidsRef:(wRef>0?Math.round(wRef*10)/10:null)};
+         sansSurplus:(imc!=null&&imc>=35), poidsRef:(wRef>0?Math.round(wRef*10)/10:null),
+         suiviMedical:!!(_ref>0&&_ref<1200)};
 }catch(e){return null;}};
 /* 28 sept. 2026 — LE GARDE-FOU SE DIT (relecture adversariale, R2). Il ne
    vivait que dans `flPlanSuivreReference` : le Profil affichait « Sèche » sur
@@ -1232,7 +1238,7 @@ window.flDepenseReference=function(){try{
     LA CLÉ RECOPIE DÉSORMAIS LA SIGNATURE DE `flCaloriesDetail`, champ pour
     champ : deux caches sur la même entrée doivent tomber ensemble. */
  var _pp={};try{_pp=getProfile()||{};}catch(e){}
- var auj=tk()+'|'+(bmr||0)+'|'+(_pp.weight||0)+'/'+(_pp.height||0)+'/'+(_pp.birth||_pp.age||0)
+ var auj=tk()+'|'+(bmr||0)+'|'+(((typeof flPoidsCorps==='function')?+flPoidsCorps():0)||_pp.weight||0)+'/'+(_pp.height||0)+'/'+(_pp.birth||_pp.age||0)
         +'/'+(_pp.gender||'')+'/'+(_pp.hrMax||0);
  if(window._flRefCache&&window._flRefCache.jour===auj&&window._flRefCache.v!=null)return window._flRefCache.v;
  var v=null, tot=[], src=null;
@@ -1275,11 +1281,13 @@ window.flDepenseReference=function(){try{
   v=med; src='mesurée sur '+n+' jours';
  }else if(bmr>0){
   var pd=(typeof flPalDeclare==='function')?flPalDeclare():null;
-  var dec=Math.round(bmr*((pd&&pd.pal)||1.40));
+  var _wi=0;try{_wi=(typeof flPoidsCorps==='function')?+flPoidsCorps()||0:0;}catch(e){} var _hi=(+_pp.height>=120&&+_pp.height<=230)?+_pp.height:0, _pal=(pd&&pd.pal)||1.40;
+  if(_wi>0&&_hi>0&&_wi/Math.pow(_hi/100,2)>35)_pal=Math.min(_pal,1.70);   /* 7 déc. 2026 — UNE DÉCLARATION NE FAIT PAS 5 000 KCAL. Au-delà d'un IMC de 35, le PAL déclaré est plafonné à 1,70 ; et tant que moins de sept jours sont mesurés, la référence ne dépasse pas 4 500 (200 kg + 7 séances déclarées : 5 153) (AUDIT-TOUS-LES-CORPS-7-dec.md, 13) */
+  var dec=Math.min(4500,Math.round(bmr*_pal));
   var sd=pd?pd.src:'estimée (activité sédentaire)';
   if(med==null){v=dec;src=sd;}
   else{var w=n/7;
-   v=Math.round(med*w+dec*(1-w));
+   v=Math.min(4500,Math.round(med*w+dec*(1-w)));
    src='mesurée sur '+n+' jour'+(n>1?'s':'')+', complétée par ta déclaration';}
  }
  if(v!=null)window._flRefCache={jour:auj,v:v,n:tot.length,src:src};
@@ -1834,3 +1842,136 @@ window.flObjectifAjuster=function(quoi){try{
  DB.set('profile',p); try{if(typeof flPlanSuivreReference==='function')flPlanSuivreReference();}catch(e){}
  return true;
 }catch(e){return false;}};
+
+/* ═══ 7 déc. 2026 — LE CORPS DANS LE TEMPS (AUDIT-TOUS-LES-CORPS-7-dec.md, lot 2) ═══
+
+   CE QUI N'ALLAIT PAS, mesuré au banc « tous les corps » (996 profils) :
+   · UN SEUL POIDS POUR TOUTE LA VIE. `flPoidsCorps` rendait `profile.weight`
+     dès qu'il était valide : un poids saisi une fois à l'onboarding n'était
+     plus jamais remplacé par les pesées (Tendances, Apple Santé). 115 → 80 kg
+     pesés : métabolisme +350 kcal, plan 2 397 au lieu de 1 907, et le Coach
+     recevait « poids 115 » à côté de « pesées 80 ».
+   · LES JOURS PASSÉS PRENAIENT LE CORPS D'AUJOURD'HUI. Une pesée du jour
+     recalculait toutes les calories de l'historique (et la signature du cache
+     les invalidait toutes).
+   · AUCUN CONTRÔLE DE SAUT. 80 → 176 (des livres prises pour des kilos, une
+     balance partagée) était accepté et appliqué tel quel.
+
+   LA RÈGLE, EN TROIS PHRASES.
+   1. Le poids d'un jour K est la DERNIÈRE PESÉE DATÉE ≤ K — pesées du
+      `bodylog` (Tendances), du `weightLog` (Poids, Apple Santé) et le poids du
+      profil à sa date (`weightDate`). Avant toute pesée datée : le poids
+      d'origine (`weightInitial`, ou le poids du profil s'il n'a pas de date).
+      Aujourd'hui n'est qu'un jour K comme les autres : `flPoidsCorps()` =
+      `flPoidsAu(aujourd'hui)`.
+   2. Une pesée passe par UNE porte, `flPoidsPeser(kg, dateISO)`. Plus récente
+      que tout ce qu'on sait : elle devient le poids du profil (daté). Plus
+      ancienne (import Apple Santé) : elle entre dans l'historique, le poids
+      actuel ne bouge pas.
+   3. Un écart de plus de 10 % en moins de 7 jours avec une pesée voisine n'est
+      appliqué à rien : il attend une confirmation (`flPoidsAConfirmer()`,
+      `flPoidsConfirmer(oui)`).
+
+   LE NATIF APPELLE : `flPoidsPeser(kg)` (pesée du jour), `flPoidsPeser(kg,
+   'AAAA-MM-JJ')` (pesée datée, jour LOCAL ; une heure éventuelle est ignorée).
+   Retour : true (rangée), false (refusée : hors 30-250 kg, date future ou
+   illisible). Le natif ne reçoit JAMAIS autre chose : 'a-confirmer' (saut,
+   rien n'est appliqué) ne sort que pour une saisie web, 3e paramètre
+   {source:'saisie'} — le tri des pesées Santé est fait par le Swift.
+   `flPoidsPeser.accepteDate === true` (et length 3) : le Swift y lit la date. `ConstatsFlint.js`
+   (fabriqué ailleurs) définit lui aussi `flPoidsPeser(kg)` à une seule entrée,
+   chargé APRÈS ce fichier : sa définition est gardée de côté
+   (`_flPoidsPeserConstats`) et c'est celle-ci qui répond, sinon la date et le
+   contrôle de saut disparaîtraient au premier écran Poids. */
+window.flPoidsJour=function(k){var m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(k==null?'':k));if(!m)return NaN;var t=Date.UTC(+m[1],+m[2]-1,+m[3]);return isNaN(t)?NaN:Math.round(t/864e5);};
+window.flPoidsCle=function(n){var d=new Date(n*864e5);return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
+/* Toutes les pesées datées, triées, en mémoire tant que ni le bodylog ni le
+   weightLog n'ont été écrits (tampons PAR FAMILLE : le compteur global bouge à
+   chaque trame du bracelet, v1599). Du profil, la clé ne porte que le poids et
+   ses dates — pas son tampon : un objectif de calories réécrit ne relit rien ;
+   et l'onboarding, qui prête un corps au profil sans écrire (`_brut`), est vu. */
+window.flPeseesListe=function(){try{
+ var p=(typeof getProfile==='function'?getProfile():null)||{}, ok=function(w){return w>=30&&w<=250;};
+ var t=null; try{if(typeof DB.tampon==='function')t=DB.tampon('bodylog')+'|'+DB.tampon('weightLog')+'|'+tk(0)+'|'+p.weight+'|'+p.weightDate+'|'+p.weightInitial;}catch(e){t=null;}
+ var c=window._flPeseesMemo; if(t!=null&&c&&c.t===t)return c.v;
+ var L=[], bl={}, wl=[], k, i;
+ try{bl=DB.get('bodylog',{})||{};}catch(e){bl={};}
+ for(k in bl){var e1=bl[k]; if(!e1)continue; var w1=+e1.weight, j1=flPoidsJour(k); if(ok(w1)&&j1===j1)L.push({j:j1,w:w1,s:'b'});}
+ try{wl=DB.get('weightLog',[]);}catch(e){wl=[];} if(!Array.isArray(wl))wl=[];
+ for(i=0;i<wl.length;i++){var q=wl[i]; if(!q)continue; var w2=+q.w, j2=flPoidsJour(q.d); if(ok(w2)&&j2===j2)L.push({j:j2,w:w2,s:'w'});}
+ var pw=+p.weight, pj=flPoidsJour(p.weightDate);
+ if(ok(pw)&&pj===pj)L.push({j:pj,w:pw,s:'p'});
+ L.sort(function(a,b){return (a.j-b.j)||((a.s==='p'?1:0)-(b.s==='p'?1:0));});   /* le même jour, le profil (la dernière décision) passe en dernier */
+ var v={liste:L, initial:ok(+p.weightInitial)?+p.weightInitial:((ok(pw)&&pj!==pj)?pw:null), profil:ok(pw)?pw:null, profilJour:(pj===pj)?pj:null};
+ if(t!=null)window._flPeseesMemo={t:t,v:v};
+ return v;
+}catch(e){return {liste:[],initial:null,profil:null,profilJour:null};}};
+/* Le poids du jour K (clé 'AAAA-M-J') en kg, 0 si inconnu. Sans argument : le poids EN USAGE, la
+   dernière pesée connue (une horloge en retard sur une pesée ne la fait pas oublier). */
+window.flPoidsAu=function(K){try{
+ var P=flPeseesListe(), L=P.liste, n=(K==null||K==='')?Infinity:flPoidsJour(K); if(n!==n)n=Infinity;
+ for(var i=L.length-1;i>=0;i--)if(L[i].j<=n)return L[i].w;
+ if(P.initial!=null)return P.initial;
+ return L.length?L[0].w:0;
+}catch(e){return 0;}};
+/* Le poids qu'on remplace reste dans l'histoire : sans date, il devient le
+   poids d'origine (`weightInitial`) ; daté, il garde sa pesée dans le
+   `weightLog` (passé en `wl`, sinon lu et écrit ici). Toute porte qui change
+   `profile.weight` l'appelle AVANT d'écrire, puis date le nouveau poids. */
+window.flPoidsArchiver=function(p,kg,cle,wl){try{
+ var w0=+p.weight, pj=flPoidsJour(p.weightDate), j=flPoidsJour(cle||tk(0)); if(!(w0>=30&&w0<=250)||Math.abs(w0-(+kg))<0.05)return;
+ if(pj!==pj){if(!(+p.weightInitial>=30))p.weightInitial=w0;return;}
+ if(!(pj<j))return;
+ var L=flPeseesListe().liste; if(L.some(function(e){return e.j===pj&&e.s!=='p';}))return;
+ var ecrire=!wl; if(ecrire){try{wl=DB.get('weightLog',[]);}catch(e){} if(!Array.isArray(wl))wl=[];}
+ wl.push({d:flPoidsCle(pj),w:w0});
+ if(ecrire){wl.sort(function(a,b){return flPoidsJour(a.d)-flPoidsJour(b.d);});DB.set('weightLog',wl);}
+}catch(e){}};
+window.flPoidsPeser=function(kg,dateISO,force){try{
+ kg=Math.round((+String(kg==null?'':kg).replace(',','.'))*10)/10;
+ if(!(kg>=30&&kg<=250))return false;
+ var auj=flPoidsJour(tk(0)), j=(dateISO==null||dateISO==='')?auj:flPoidsJour(dateISO);
+ if(j!==j||j>auj)return false;
+ var P=flPeseesListe(), L=P.liste, prev=null, suiv=null, i, dernierJ=-1e9;
+ for(i=0;i<L.length;i++){if(L[i].j<=j)prev=L[i]; else if(!suiv)suiv=L[i]; if(L[i].j>dernierJ)dernierJ=L[i].j;}
+ var recent=(j>=dernierJ), cle=flPoidsCle(j);
+ /* déjà connue (Apple Santé repasse les mêmes pesées à chaque retour) : rien à écrire */
+ var connue=L.some(function(e){return e.j===j&&e.s!=='p'&&Math.abs(e.w-kg)<0.05;});
+ if(connue&&(!recent||(P.profil!=null&&Math.abs(P.profil-kg)<0.05)))return true;
+ /* 7 déc. 2026 (contrat Swift 77fbcde4) — le contrôle de saut ne vaut QUE pour une saisie web (Tendances,
+    Mesures : 3e paramètre {source:'saisie'}). Les pesées d'Apple Santé arrivent déjà triées par le Swift
+    (TriPeseesSante) : un second filtre ici les refuserait deux fois. `true` = confirmée, sans contrôle. */
+ if(force&&typeof force==='object'&&force.source==='saisie'){
+  var saute=function(e){return !!(e&&Math.abs(e.j-j)<7&&Math.abs(kg-e.w)/e.w>0.10);};
+  var ref=saute(prev)?prev:(saute(suiv)?suiv:null);
+  if(ref){DB.set('poidsAConfirmer',{kg:kg,date:cle,avant:ref.w,dateAvant:flPoidsCle(ref.j),ecartPct:Math.round((kg-ref.w)/ref.w*1000)/10});return 'a-confirmer';}
+ }
+ var wl=[]; try{wl=DB.get('weightLog',[]);}catch(e){} if(!Array.isArray(wl))wl=[];
+ if(recent){
+  var p=getProfile(); flPoidsArchiver(p,kg,cle,wl);
+  p.weight=kg; p.weightDate=cle; DB.set('profile',p); window._flRefCache=null;
+  try{setTimeout(function(){try{if(typeof flPousserMorpho==='function')flPousserMorpho();}catch(e){}},0);}catch(e){}
+ }
+ wl=wl.filter(function(e){return e&&flPoidsJour(e.d)!==j;}); wl.push({d:cle,w:kg});
+ wl.sort(function(a,b){return flPoidsJour(a.d)-flPoidsJour(b.d);}); DB.set('weightLog',wl);
+ var bl=DB.get('bodylog',{})||{}, e0=Object.assign({},bl[cle]||{},{weight:kg}); if(+e0.bf>0)e0.lean=Math.round(kg*(1-e0.bf/100)*10)/10;
+ bl[cle]=e0; DB.set('bodylog',bl);
+ if(j===auj)try{if(typeof flRangerLean==='function')flRangerLean();}catch(e){}
+ var a=DB.get('poidsAConfirmer',null); if(a&&flPoidsJour(a.date)<=j)DB.set('poidsAConfirmer',null);   /* une pesée plus récente acceptée rend l'ancienne attente caduque */
+ return true;
+}catch(e){return false;}};
+/* La pesée qui attend : {kg, date, avant, dateAvant, ecartPct, kgAff, avantAff}
+   (les deux `…Aff` dans l'unité de l'utilisateur), ou null. */
+window.flPoidsAConfirmer=function(){try{
+ var a=DB.get('poidsAConfirmer',null); if(!a||!(+a.kg>0))return null;
+ var aff=function(x){return (typeof flPoidsAff==='function')?flPoidsAff(+x):((+x).toFixed(1)+' kg');};
+ return {kg:+a.kg,date:a.date,avant:+a.avant,dateAvant:a.dateAvant,ecartPct:+a.ecartPct,kgAff:aff(a.kg),avantAff:aff(a.avant)};
+}catch(e){return null;}};
+/* La réponse de l'utilisateur : oui → la pesée s'applique (sans nouveau contrôle), non → elle est oubliée. */
+window.flPoidsConfirmer=function(oui){try{
+ var a=DB.get('poidsAConfirmer',null); if(!a)return false; DB.set('poidsAConfirmer',null);
+ if(oui!==true)return true;
+ return flPoidsPeser(a.kg,a.date,true)===true;
+}catch(e){return false;}};
+(function(){try{var f=window.flPoidsPeser;f.accepteDate=true;Object.defineProperty(window,'flPoidsPeser',{configurable:true,enumerable:true,
+ get:function(){return f;},set:function(g){window._flPoidsPeserConstats=g;}});}catch(e){}})();

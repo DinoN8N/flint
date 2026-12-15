@@ -486,6 +486,11 @@
        son rendormissement exige une heure calme (`NUIT_COEUR.rendormi`) finie dans les trois
        heures (`rendormiFen`), donc commencée dans les deux. La marche franche coupe plus tôt. */
     reveilSieste: 120,
+    /* 15 déc. 2026 (tranché à la relecture 2) — LA SIESTE DU SOIR : un sommeil de trois heures au plus, fini avant
+       minuit, suivi d'au moins une heure debout avant la nuit, est une SIESTE, quelle que soit son heure de fin ;
+       moins d'une heure : c'est la nuit (coucher à son début, l'heure debout comptée en éveil). Lu par la nuit du
+       bracelet (`flNuitDuCoeur`) et par `siesteFitcare` / `flSiestesRejuger` : jamais perdu, jamais deux fois. */
+    trouSoirSieste: 60,
     /* ═══ v2127 — L'ÉVEIL QUI FERME LE MATIN ══════════════════════════════════
        `reveilCoupeNuit` (4 h) sépare DEUX SOMMEILS. Celui-ci ferme LA FIN d'un
        seul, et les deux ne peuvent pas partager un nombre : mesuré contre
@@ -3059,18 +3064,375 @@ function restageSleep(dayKey) {
      coefficient sur le profond, et ne touchent ni la dette ni la récupération.
      `flBesoinNuitDuJour` (index.html) l'appelle sur K−1, le jour que la nuit
      répare. `sleepMin` (dormi) avant `dur` (fenêtre) ; plafond 180 min : au-delà
-     ce n'est plus une sieste (`dureeMaxiSieste`). Banc : test-credit-sieste.js. */
+     ce n'est plus une sieste (`dureeMaxiSieste`). Banc : test-credit-sieste.js.
+
+     ═══ 14 déc. 2026 — LA SIESTE CRÉDITE CE QU'ELLE PROUVE, PAS SA DURÉE ═══════
+     Jusqu'ici n'importe quelle « sieste » valait sa durée : bracelet posé sur
+     une table, pouls d'éveil, saisie à la main de trois heures — tout retirait
+     autant de besoin. La règle WHOOP reste (minute pour minute, la nuit qui
+     suit), mais elle ne paie plus que ce que le POULS confirme :
+       · dormi : l'hypnogramme du bracelet, sinon `sleepMin`, sinon la fenêtre ;
+       · preuve : 1, 0,5 ou 0, lue sur le pouls de la fenêtre (`flSiesteValeur`) ;
+       · crédit du jour = Σ dormi × preuve, plein jusqu'à 90 min, à moitié de 90
+         à 180 : 135 min au plus (`flSiestesCreditJour`).
+     TROIS ÉTATS, et le troisième est celui qui évite les bugs : « comptée »,
+     « pas comptée », et « en attente » tant que le pouls de la sieste n'est pas
+     arrivé (crédit provisoire 0, jamais gelé : voir `flBesoinJourAjuste`).
+     La fonction garde son nom et son contrat (un nombre de minutes, le jour de
+     la sieste en argument) : ses lecteurs n'ont rien à changer. */
   window.flSommeilSiesteVeille = function (K) {
+    try { var c = window.flSiestesCreditJour(K); return c ? c.credit : 0; } catch (e) { return 0; }
+  };
+
+  /* ═══ 14 déc. 2026 — CE QUE VAUT UNE SIESTE ═══════════════════════════════════
+     Les seuils, tous ici. Ce sont des CHOIX, écrits comme tels :
+       · couvMini 0,6 — sous 60 % des minutes de la sieste avec un pouls, le
+         bracelet n'était pas porté (ou pas encore livré) : on ne juge pas ;
+       · r = (pouls d'éveil − pouls de la sieste) / (pouls d'éveil − pouls de
+         repos) : 0,35 et plus = sommeil (preuve 1), 0,15 à 0,35 = repos sans
+         certitude (0,5), moins = pouls d'éveil (0) ;
+       · saisie à la main sans pouls : preuve 0,5, 45 min de crédit au plus ;
+       · plafond du jour : 90 min pleines + la moitié des 90 suivantes = 135 ;
+       · attente : 2 h après la fin, 6 h si le bracelet n'a encore rien livré
+         d'après la sieste (relevés bloqués du 12 déc.) ;
+       · tardive : finie moins de 6 h avant le coucher habituel (Werth 1996,
+         Mograss 2022) — change le CONSEIL, jamais le crédit ;
+       · inertie : du profond dans les 10 dernières minutes de sommeil (Tassi
+         2000, Hilditch 2017) — même chose, conseil seulement.
+     Bancs : tests/test-sieste-valeur.js, tests/test-sieste-cas.js. */
+  var SIESTE_V = {
+    couvMini: 0.6, rFort: 0.35, rFaible: 0.15, ecartMini: 8,
+    reposFort: 6, reposFaible: 12, chuteForte: 0.12, chuteFaible: 0.06,
+    manuelPlafond: 45, plein: 90, total: 135,
+    attente: 120, attenteReleves: 360,
+    tardive: 360, coucherDefaut: 23 * 60, inertieFin: 10, courteNotif: 15,
+    verdictMini: 15, eveilEcart: 6, stable: 45,
+    depuis: 20261214
+  };
+  /* 14 déc. 2026 (relecture) — LE JUGEMENT ATTEND QUE LA SIESTE SOIT FINIE.
+       · verdictMini 15 : le fichier du bracelet peut encore s'allonger (v3070) ;
+         pas de verdict avant 15 min après la fin, sauf pouls d'éveil déjà vu
+         après elle (6 bpm au-dessus du pouls de la sieste, `eveilEcart`) ;
+       · stable 45 : la notification attend un verdict qui ne bougera plus —
+         l'éveil vu après la fin, ou 45 min sans pouls de sommeil derrière ;
+       · une prolongation sans pouls (`s.prolonge`, flsProlongerSansPouls) ne
+         compte ni dans la couverture ni dans le dormi : le crédit s'arrête à la
+         partie mesurée ;
+       · l'hypnogramme est lu sur la fenêtre de LA séance, pas sur tout le fichier ;
+       · le pouls de repos est celui du jour de la sieste ou des 7 nuits d'avant
+         (`svRepos`) : le verdict d'une sieste passée ne dépend pas d'aujourd'hui. */
+  /* ═══ LE PASSÉ RESTE TEL QUEL ═══════════════════════════════════════════════
+     Ces règles valent pour les siestes À PARTIR DU 14 DÉC. 2026 (`depuis`). Une
+     sieste d'avant garde EXACTEMENT l'ancien calcul : sa durée retirée au besoin
+     de la nuit suivante (180 min au plus), rien dans la dette du besoin ni dans
+     la série, 70 % de sa durée dans `flDetteSommeil` le jour même. Sans ça, le
+     besoin et la dette de nuits déjà publiées bougeaient (dépôt d'août :
+     tests/test-depot-moteur.js), et la récup du jour avec. Banc :
+     tests/test-sieste-avant.js. */
+  function svNum(K) { var p = String(K).split('-'); return (+p[0]) * 10000 + (+p[1]) * 100 + (+p[2]); }
+  function svAncien(K) { return svNum(K) < SIESTE_V.depuis; }
+  function svDureeBrute(x) { return (x.sleepMin != null && +x.sleepMin > 0) ? +x.sleepMin : (+x.dur || 0); }
+  function svJour(K, dec) { var p = String(K).split('-'); return flsCle(new Date(+p[0], +p[1] - 1, +p[2] + dec)); }
+  function svMontre(K) {
+    try { if (typeof window.watchOf === 'function') return window.watchOf(K); } catch (e) {}
+    return flsLire('watch_' + K, null);
+  }
+  function svMediane(a) {
+    if (!a || !a.length) return null;
+    var b = a.slice().sort(function (x, y) { return x - y; }), n = b.length;
+    return n % 2 ? b[(n - 1) >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  }
+  /* Le pouls d'un jour, en minutes depuis SON minuit, nettoyé comme partout
+     (`flHrPropre`) quand le moteur est là. `dec` décale (le lendemain : +1440). */
+  function svSerie(K, dec) {
+    var w = svMontre(K), hr = (w && Array.isArray(w.hr)) ? w.hr : [], out = [];
+    try { if (hr.length >= 5 && typeof window.flHrPropre === 'function') hr = window.flHrPropre(hr) || hr; } catch (e) {}
+    for (var i = 0; i < hr.length; i++) {
+      var x = hr[i]; if (!x || x[0] == null || x[1] == null) continue;
+      var v = +x[1]; if (!(v >= 30 && v <= 200)) continue;
+      out.push([+x[0] + (dec || 0), v]);
+    }
+    return out;
+  }
+  function svDans(serie, a, b) { var o = []; for (var i = 0; i < serie.length; i++) if (serie[i][0] >= a && serie[i][0] < b) o.push(serie[i][1]); return o; }
+  /* Le coucher habituel : médiane des 28 dernières nuits, en minutes depuis le
+     minuit de la veille (23:30 → 1410, 00:40 → 1480). Calculé une fois par jour. */
+  var _svCoucher = {};
+  function svCoucherHabituel(K) {
+    if (_svCoucher[K] !== undefined) return _svCoucher[K];
+    var vs = [];
+    for (var i = 0; i <= 27; i++) {
+      var w = svMontre(svJour(K, -i)), n = w && w.night;
+      if (!n || !(+n.sleepStart > 0)) continue;
+      var d = new Date(+n.sleepStart), m = d.getHours() * 60 + d.getMinutes();
+      if (m < 12 * 60) m += 1440;
+      vs.push(m);
+    }
+    var v = vs.length >= 3 ? Math.round(svMediane(vs)) : SIESTE_V.coucherDefaut;
+    if (Object.keys(_svCoucher).length > 60) _svCoucher = {};
+    _svCoucher[K] = v;
+    return v;
+  }
+  /* Le pouls de repos du JOUR DE LA SIESTE : sa nuit, sinon les 7 nuits d'avant.
+     Seulement ce que `flFcRepos` lit sur la nuit demandée (« nuit », « courbe ») :
+     son repli « recente » remonte depuis AUJOURD'HUI, et « jour » contient la
+     sieste elle-même. Sinon rien, et le jugement se fait sur la chute du pouls. */
+  function svRepos(K) {
+    if (typeof window.flFcRepos !== 'function') return null;
+    for (var d = 0; d <= 7; d++) {
+      try {
+        var rp = window.flFcRepos(svJour(K, -d));
+        if (rp && +rp.v > 0 && (rp.src === 'nuit' || rp.src === 'courbe')) return +rp.v;
+      } catch (e) {}
+    }
+    return null;
+  }
+  /* Le fichier du bracelet qui porte cette sieste (le plus grand recouvrement). */
+  function svFichier(w, t0, t1) {
+    var l = (w && Array.isArray(w.siestesFitcare)) ? w.siestesFitcare : [], best = null, rec = 0;
+    for (var i = 0; i < l.length; i++) {
+      var e = l[i]; if (!e || !(+e.debut > 0) || !(+e.fin > +e.debut)) continue;
+      var r = Math.min(+e.fin, t1) - Math.max(+e.debut, t0);
+      if (r > rec) { rec = r; best = e; }
+    }
+    return best;
+  }
+
+  /* LA VALEUR D'UNE SIESTE. `K` : le jour où elle est rangée (celui de son
+     début), `s` : sa ligne de `sessions_<K>`. Rend tout ce que les écrans, le
+     Coach et le besoin lisent ; ne PRODUIT rien d'autre (aucune écriture). */
+  window.flSiesteValeur = function (K, s, maintenant) {
     try {
-      var ss = flsLire('sessions_' + K, []) || [], total = 0;
+      if (!s || s.type !== TYPE_SIESTE || !s.start) return null;
+      var now = maintenant || Date.now();
+      var p = String(s.start).split(':'), deb = (+p[0]) * 60 + (+p[1]);
+      var dur = Math.max(1, Math.round(+s.dur || 0)), fin = deb + dur;
+      if (!isFinite(deb)) return null;
+      var minuit = flsMinuit(K), t0 = minuit + deb * 60, t1 = minuit + fin * 60;
+      var manuel = s.src === 'manuel' || s.auto === false;
+      /* La partie MESURÉE : sans la prolongation sans pouls. */
+      var prol = manuel ? 0 : Math.max(0, Math.min(dur - 1, Math.round(+s.prolonge || 0)));
+      var durMes = dur - prol, finMes = deb + durMes;
+      /* Le dormi : l'hypnogramme du bracelet d'abord (codes 0 éveil · 1 paradoxal
+         · 2 léger · 3 profond, une case par minute), sinon `sleepMin`. */
+      var w = svMontre(K), f = manuel ? null : svFichier(w, t0, t1), hy = (f && Array.isArray(f.hypno)) ? f.hypno : null;
+      /* La fenêtre de CETTE séance dans le fichier : une minute par case. */
+      if (hy && hy.length) {
+        var i0 = Math.round((t0 - (+f.debut)) / 60), a0 = Math.max(0, i0);
+        hy = hy.slice(a0, Math.max(a0, Math.min(hy.length, i0 + durMes)));
+      }
+      var dormi = (+s.sleepMin > 0) ? Math.min(+s.sleepMin, durMes) : durMes, inertie = null, profond = null;
+      if (hy && hy.length) {
+        var dorm = 0, der = -1;
+        for (var i = 0; i < hy.length; i++) if (+hy[i] !== 0) { dorm++; der = i; }
+        dormi = Math.min(dorm, durMes);   /* la fenêtre est lue : tout éveillé = 0 dormi (deux séances sur un même fichier) */
+        profond = hy.filter(function (c) { return +c === 3; }).length;
+        if (der >= 0) {
+          var finEveil = hy.length - 1 - der, vu = false;
+          for (var j = Math.max(0, der - SIESTE_V.inertieFin + 1); j <= der; j++) if (+hy[j] === 3) vu = true;
+          /* réveillé dans le profond, et pas resté dix minutes éveillé derrière */
+          inertie = vu && finEveil < SIESTE_V.inertieFin;
+        }
+      }
+      /* Le pouls : celui de la fenêtre, et ses deux repères. */
+      var serie = svSerie(K, 0);
+      if (fin > 1440) serie = serie.concat(svSerie(svJour(K, 1), 1440));
+      var seuil = Math.min(5, Math.floor(durMes / 4)), pend = [], vus = {};
+      for (var q = 0; q < serie.length; q++) {
+        var m0 = serie[q][0];
+        if (m0 >= deb && m0 < finMes) { vus[Math.floor(m0)] = 1; if (m0 >= deb + seuil) pend.push(serie[q][1]); }
+      }
+      var couv = Math.min(1, Object.keys(vus).length / durMes);
+      var fcS = svMediane(pend.length ? pend : svDans(serie, deb, finMes));
+      var fcE = svMediane(svDans(serie, deb - 120, deb - 10)), nE = svDans(serie, deb - 120, deb - 10).length;
+      if (nE < 10) { var apres = svDans(serie, fin + 10, fin + 90); if (apres.length >= 10) { fcE = svMediane(apres); nE = apres.length; } }
+      if (nE < 10) {
+        var lev = (w && w.night && w.night.wakeMin != null) ? +w.night.wakeMin : 420, jour = [];
+        for (var r0 = 0; r0 < serie.length; r0++) {
+          var mm = serie[r0][0];
+          if (mm >= lev && mm < 1440 && (mm < deb - 15 || mm >= fin + 15)) jour.push(serie[r0][1]);
+        }
+        fcE = jour.length >= 30 ? svMediane(jour) : null;
+      }
+      var fcR = svRepos(K);
+      /* Le pouls est-il arrivé APRÈS la sieste ? Sinon il peut encore venir. */
+      var dernier = -1;
+      for (var z = 0; z < serie.length; z++) if (serie[z][0] > dernier) dernier = serie[z][0];
+      if (dernier < fin) { var lend = svSerie(svJour(K, 1), 1440); if (lend.length) dernier = 2880; }
+      var finMs = t1 * 1000, depuis = (now - finMs) / 60000;
+      var poulsAvant = svDans(serie, deb - 30, deb).length > 0;
+      /* Pas encore finie (`depuis` négatif) : on attend, quoi que dise le pouls.
+         Finie depuis moins de 15 min sans pouls d'éveil derrière : le fichier
+         peut encore s'allonger, on attend aussi. */
+      var enCours = depuis < 0;
+      var apres = svDans(serie, fin, fin + 20);
+      var eveilVu = apres.length >= 3 && (fcS == null || svMediane(apres) - fcS >= SIESTE_V.eveilEcart);
+      var dortEncore = apres.length >= 3 && !eveilVu;
+      var tropTot = !enCours && depuis < SIESTE_V.verdictMini && !eveilVu;
+      var attente = enCours || tropTot || (couv < SIESTE_V.couvMini && (depuis < SIESTE_V.attente
+                    || (dernier < fin && poulsAvant && depuis < SIESTE_V.attenteReleves)));
+      var preuve = 0, raison, r = null, contribution = 0;
+      if (!enCours && !tropTot && couv >= SIESTE_V.couvMini && fcS != null) {
+        if (fcE != null && fcR != null && fcE - fcR >= SIESTE_V.ecartMini) {
+          r = (fcE - fcS) / (fcE - fcR);
+          preuve = r >= SIESTE_V.rFort ? 1 : (r >= SIESTE_V.rFaible ? 0.5 : 0);
+        } else if (fcR != null) {
+          preuve = fcS <= fcR + SIESTE_V.reposFort ? 1 : (fcS <= fcR + SIESTE_V.reposFaible ? 0.5 : 0);
+        } else if (fcE != null) {
+          var ch = (fcE - fcS) / fcE;
+          preuve = ch >= SIESTE_V.chuteForte ? 1 : (ch >= SIESTE_V.chuteFaible ? 0.5 : 0);
+        } else preuve = 0.5;
+        raison = preuve === 1 ? 'pouls' : (preuve === 0.5 ? 'poulsFaible' : 'poulsEveil');
+        contribution = Math.round(dormi * preuve);
+        attente = false;
+      } else if (attente) {
+        raison = 'attente';
+      } else if (manuel) {
+        preuve = 0.5; raison = 'manuel';
+        contribution = Math.min(SIESTE_V.manuelPlafond, Math.round(dormi * 0.5));
+      } else { preuve = 0; raison = 'sansPouls'; }
+      var etat = attente ? 'attente' : (contribution > 0 ? 'comptee' : 'pasComptee');
+      /* L'heure : une sieste finie moins de 6 h avant le coucher habituel. */
+      var coucher = svCoucherHabituel(svJour(K, 1));
+      var tardive = (coucher - fin) < SIESTE_V.tardive;
+      /* Le palier de la fiche. 3 : la sieste que la science recommande, prouvée ;
+         2 : comptée mais longue, tardive, incertaine ou réveillée dans le profond ;
+         1 : pas comptée. En attente : pas de palier (la fiche le dit). */
+      var palier = null, motif = raison;
+      if (etat === 'comptee') {
+        var courteIdeale = dormi >= 10 && dormi <= 30 && deb < 16 * 60;
+        var cycle = dormi >= 75 && dormi <= 100 && inertie !== true;   /* sans hypnogramme : pas d'inertie connue, pas d'inertie reprochée */
+        if (preuve === 1 && !tardive && (courteIdeale || cycle)) { palier = 3; motif = courteIdeale ? 'courte' : 'cycle'; }
+        else {
+          palier = 2;
+          motif = tardive ? 'tardive' : (inertie ? 'inertie' : (preuve < 1 ? raison : (dormi > 100 ? 'longue' : (dormi < 10 ? 'breve' : 'moyenne'))));
+        }
+      } else if (etat === 'pasComptee') palier = 1;
+      /* Le verdict ne bougera plus : l'éveil est vu après la fin, ou 45 min ont
+         passé sans pouls de sommeil derrière elle. La notification l'attend. */
+      var stable = !attente && (eveilVu || (depuis >= SIESTE_V.stable && !dortEncore));
+      return { jour: K, debut: deb, fin: fin, dur: dur, mesure: durMes, prolonge: prol, dormi: dormi, manuel: manuel, stable: stable,
+               profond: profond, inertie: inertie, tardive: tardive, coucherHabituel: coucher % 1440,
+               couverture: Math.round(couv * 100), fcSieste: fcS == null ? null : Math.round(fcS),
+               fcEveil: fcE == null ? null : Math.round(fcE), fcRepos: fcR, r: r == null ? null : Math.round(r * 100) / 100,
+               preuve: preuve, etat: etat, raison: raison, motif: motif, palier: palier, contribution: contribution };
+    } catch (e) { return null; }
+  };
+
+  /* LE CRÉDIT D'UN JOUR DE SIESTES, pour la nuit qui suit (rangée à K+1).
+     Plusieurs siestes s'additionnent DANS le plafond. Mémoïsé tant que rien
+     n'est en attente (une attente dépend de l'heure) et que ni les séances ni
+     la montre n'ont changé (`DB.tampon`) : le besoin le lit quinze fois. */
+  var _svMemo = { sceau: null, par: {} };
+  window.flSiestesCreditJour = function (K, maintenant) {
+    try {
+      var sc = null;
+      try { if (!maintenant && typeof DB !== 'undefined' && DB && typeof DB.tampon === 'function')
+              sc = DB.tampon('sessions_') + '|' + DB.tampon('watch_') + '|' + DB.tampon('sensor_'); } catch (e) {}
+      if (sc != null) {
+        if (_svMemo.sceau !== sc) _svMemo = { sceau: sc, par: {} };
+        if (_svMemo.par[K]) return JSON.parse(JSON.stringify(_svMemo.par[K]));
+      }
+      var ss = flsLire('sessions_' + K, []) || [], out = [], brut = 0, attente = false;
+      if (!Array.isArray(ss)) ss = [];
       for (var i = 0; i < ss.length; i++) {
         var x = ss[i];
         if (!x || x.type !== TYPE_SIESTE) continue;
-        var m = (x.sleepMin != null && +x.sleepMin > 0) ? +x.sleepMin : (+x.dur || 0);
-        if (m > 0) total += m;
+        var v = window.flSiesteValeur(K, x, maintenant);
+        if (!v) continue;
+        v.rang = i; out.push(v);
+        if (v.etat === 'attente') attente = true;
+        brut += v.contribution;
       }
-      return Math.min(CLASSIF.dureeMaxiSieste, Math.round(total));
+      /* 90 min pleines, puis la moitié des 90 suivantes : 135 au plus. */
+      var credit = Math.min(SIESTE_V.total, Math.round(Math.min(brut, SIESTE_V.plein)
+                   + 0.5 * Math.min(Math.max(0, brut - SIESTE_V.plein), SIESTE_V.plein)));
+      var ancien = svAncien(K);
+      if (ancien) {   /* avant le 14 déc. : l'ancienne règle, à la minute près */
+        var tot = 0;
+        for (var a = 0; a < ss.length; a++) { var y = ss[a]; if (y && y.type === TYPE_SIESTE) { var m = svDureeBrute(y); if (m > 0) tot += m; } }
+        credit = Math.min(CLASSIF.dureeMaxiSieste, Math.round(tot)); attente = false;
+      }
+      var res = { jour: K, credit: credit, brut: brut, attente: attente, ancien: ancien, siestes: out };
+      if (sc != null && !attente) _svMemo.par[K] = res;
+      return sc != null && !attente ? JSON.parse(JSON.stringify(res)) : res;
+    } catch (e) { return { jour: K, credit: 0, brut: 0, attente: false, siestes: [] }; }
+  };
+  /* Le crédit que la DETTE de la nuit rangée à K reçoit : celui des siestes de
+     K−1. Une sieste d'avant le 14 déc. n'y entrait pas : elle n'y entre pas. */
+  window.flSiesteCreditNuit = function (K) {
+    try { var c = window.flSiestesCreditJour(svJour(K, -1)); return (c && !c.ancien) ? c.credit : 0; } catch (e) { return 0; }
+  };
+  /* L'ancienne part de `flDetteSommeil` pour une sieste d'avant le 14 déc. :
+     70 % de sa durée, le jour même. 0 pour toute sieste plus récente. */
+  window.flSiesteDetteAvant = function (K) {
+    try {
+      if (!svAncien(K)) return 0;
+      var ss = flsLire('sessions_' + K, []) || [], t = 0;
+      for (var i = 0; i < ss.length; i++) {
+        var x = ss[i]; if (!x || x.type !== TYPE_SIESTE) continue;
+        t += Math.round((x.sleepMin != null ? x.sleepMin : (+x.dur || 0)) * 0.70);
+      }
+      return t;
     } catch (e) { return 0; }
+  };
+
+  /* LA NUIT DE CE SOIR. Après minuit et avant 5 h, tant que la nuit rangée à
+     aujourd'hui n'est pas mesurée, « ce soir » est encore elle : on n'est pas
+     couché. Sinon c'est la nuit rangée à demain. */
+  window.flNuitCeSoir = function (maintenant) {
+    try {
+      var d = new Date(maintenant || Date.now()), K0 = flsCle(d);
+      if (d.getHours() < 5) {
+        var so = null; try { so = (typeof window.sensorOf === 'function') ? window.sensorOf(K0) : null; } catch (e) {}
+        if (!so || so.sleepMin == null) return K0;
+      }
+      return svJour(K0, 1);
+    } catch (e) { return null; }
+  };
+  /* LE BESOIN DE CE SOIR : la formule unique, sur la nuit qui vient. C'est lui
+     qui doit décider de l'heure de coucher (la nuit déjà dormie y servait). */
+  window.flBesoinCeSoir = function (maintenant) {
+    try {
+      var k = window.flNuitCeSoir(maintenant);
+      if (!k || typeof window.flBesoinNuitDuJour !== 'function') return null;
+      var b = window.flBesoinNuitDuJour(k);
+      if (b) b.cle = k;
+      return b;
+    } catch (e) { return null; }
+  };
+
+  /* CE QUE LA FRISE ET LA FICHE MONTRENT D'UNE SIESTE. `credit` : SA part de ce
+     que la nuit perd (deux siestes se partagent le crédit au prorata) ; `soir` :
+     tout ce que la nuit perd, quand cette nuit est celle de ce soir ; `nuit` :
+     la même chose pour n'importe quelle nuit (la fiche d'une sieste passée). */
+  window.flSiesteLigne = function (K, s, avecNuit, maintenant) {
+    try {
+      var c = window.flSiestesCreditJour(K, maintenant), v = null;
+      if (c && c.ancien) return null;   /* sieste d'avant le 14 déc. : la fiche d'avant */
+      var p0 = String((s && s.start) || '').split(':'), d0 = (+p0[0]) * 60 + (+p0[1]);
+      for (var i = 0; i < c.siestes.length; i++) if (c.siestes[i].debut === d0) { v = c.siestes[i]; break; }
+      if (!v) v = window.flSiesteValeur(K, s, maintenant);
+      if (!v) return null;
+      var o = { etat: v.etat, credit: null, soir: null, nuit: null, ceSoir: false, valeur: v, attenteJour: c.attente, sig: null, stable: !!v.stable };
+      var kn = svJour(K, 1), ceSoir = kn === window.flNuitCeSoir(maintenant);
+      o.ceSoir = ceSoir;
+      /* La signature de ce que la fiche montre : la fiche préparée d'avance
+         (PontPrechargements.swift) se refait quand elle change. */
+      o.sig = v.etat + '|' + c.credit + '|' + v.contribution + '|' + (ceSoir ? 1 : 0);
+      if (v.etat === 'comptee' && (ceSoir || avecNuit) && typeof window.flBesoinNuitDuJour === 'function') {
+        var b = window.flBesoinNuitDuJour(kn), eff = (b && b.sieste > 0) ? b.sieste : 0;
+        if (eff > 0) {
+          o.nuit = eff;
+          /* Parts au cumul arrondi : elles tombent toujours juste sur le total. */
+          var avant = 0;
+          for (var q = 0; q < c.siestes.length && c.siestes[q] !== v; q++) avant += c.siestes[q].contribution;
+          var part = c.brut > 0 ? Math.round(eff * (avant + v.contribution) / c.brut) - Math.round(eff * avant / c.brut) : 0;
+          if (ceSoir) { o.credit = part > 0 ? part : null; if (v.dormi >= SIESTE_V.courteNotif && v.stable) o.soir = eff; }
+        }
+      }
+      return o;
+    } catch (e) { return null; }
   };
 
   window.flSommeilManuel = function (K, coucherMin, reveilMin) {
@@ -3137,7 +3499,7 @@ function restageSleep(dayKey) {
           delete n.fenetreLue;
           var lu = ((n.lecteur === 'coeur' || /fitcare/.test(String(w.marque || ''))) && typeof window.flNuitDuCoeur === 'function')
             ? window.flNuitDuCoeur(K, Math.max(Date.now(), fin), { fenetre: { debut: deb, fin: fin } }) : null;
-          if (lu && lu.stages && lu.stages.length && lu.stadesSource === 'coeur') {
+          if (lu && lu.stages && lu.stages.length && (lu.stadesSource === 'coeur' || lu.stadesSource === 'bracelet')) {   /* 15 déc. : la fenêtre lue avec les codes du bracelet */
             w = flsLire('watch_' + K, null) || w; n = w.night || n;
             ['sleepMin', 'deep', 'rem', 'light', 'awake', 'stages', 'stadesIndetermines', 'stadesSource', 'lowestHr', 'plancher',
              'couverture', 'entrees', 'minutesLues', 'pasLus', 'onsetSrc', 'reveilSrc'].forEach(function (f) { n[f] = lu[f]; });
@@ -3330,6 +3692,18 @@ function restageSleep(dayKey) {
                      /* 18 nov. 2026 — voir « DES PICS COLLÉS NE FONT PAS UN RÉVEIL » */
                      salveEcartNuit: 2 };
   var SECOND_DIT = {}, SANS_TEMOIN_DIT = {}, DOUBLE_IMMOBILE_DIT = {}, TEMOIN_AVANCE_DIT = {};
+  /* 15 déc. 2026 — `nuitDuBracelet` : avec un hypnogramme, la nuit est celle du bracelet (« LA NUIT EST CELLE DU
+     BRACELET, À 100 % »). Toujours vrai dans l'app ; seuls les bancs de la lecture au cœur (le SECOURS) le
+     coupent, pour la garder sous banc sur des nuits qui ont un hypnogramme. */
+  NUIT_COEUR.nuitDuBracelet = true;
+  /* 15 déc. 2026 — LE RÉVEIL : CELUI DE FLINT, GARDÉ PAR LE BRACELET. Dino trouve notre réveil meilleur que la fin
+     du fichier du bracelet ; mesuré le 13 déc. sur 4 nuits, le nôtre tombe 10 à 16 min avant elle. Mais le 15 déc.
+     le nôtre coupait une nuit à 05:31 quand le bracelet dormait jusqu'à 07:44. D'où la marge : notre réveil F est
+     gardé s'il tombe dans les `REVEIL_MARGE_BRACELET` minutes qui précèdent la fin B de la nuit du bracelet
+     (B − 30 ≤ F ≤ B) — 30, c'est l'écart mesuré (10-16 min) avec une marge ×2 ; plus tôt (FLINT réveille trop tôt)
+     ou après B, on prend B. Sans nuit du bracelet, notre réveil seul (secours) ; le stylo garde le dernier mot. */
+  var REVEIL_MARGE_BRACELET = 30;
+  NUIT_COEUR.reveilMargeBracelet = REVEIL_MARGE_BRACELET;
   window.flNuitCoeurReglages = NUIT_COEUR;
 
   /* ═══ 11 nov. 2026 (v3074) — LES MARGES SUIVENT LE CŒUR DE CHACUN ══════════════════════════
@@ -4668,7 +5042,11 @@ function restageSleep(dayKey) {
          avec une sieste à la place du second sommeil. Même règle que la case de la nuit (v2996) : même début à une
          minute près, fin qui avance. Un fichier lu une seule fois : rien ne change. */
       var ligne = { debut: nf.debut, fin: nf.fin, recu: nf.recu, valide: nf.valide }, deja = -1;
-      if (Array.isArray(nf.hypno) && nf.hypno.length) ligne.dormi = nf.hypno.filter(function (c) { return +c !== 0; }).length;
+      /* 13 déc. 2026 — LE DÉTAIL DU SECOND FICHIER EST GARDÉ. Nuit de Lenny (12 → 13 déc.) : le bracelet coupe sa nuit
+         en deux fichiers (02:21 → 07:14, 07:20 → 10:17) ; le second venait ici SANS son hypnogramme, et pendant trois
+         heures FLINT ne jugeait plus qu'au pouls (47 min d'éveil que l'app du bracelet ne voit pas). Le détail sert aux
+         témoins, au second sommeil et aux réveils du bracelet (« ON ÉCOUTE LE BRACELET »). */
+      if (Array.isArray(nf.hypno) && nf.hypno.length) { ligne.dormi = nf.hypno.filter(function (c) { return +c !== 0; }).length; ligne.hypno = nf.hypno.slice(); }
       for (var iL = 0; iL < l.length; iL++) if (Math.abs(+l[iL].debut - +nf.debut) <= 60) { deja = iL; break; }
       if (deja < 0) l.push(ligne); else if (+nf.fin >= +l[deja].fin) l[deja] = ligne;
       w.siestesFitcare = l.slice(-8);
@@ -4746,7 +5124,12 @@ function restageSleep(dayKey) {
   window.flSommeilNuitContinue = function (K, debutMs, finNuitMs) {
     try { return laNuitContinue(K, +debutMs, +finNuitMs); } catch (e) { return false; }
   };
-  function siesteFitcare(K, w, nf, finNuit, sansNuit) {
+  /* `debNuitSuivante` (15 déc. 2026, relecture 2) : le début (ms) de la nuit AFFICHÉE qui suit ce fichier. Un sommeil
+     du soir fini une heure ou plus avant elle (`trouSoirSieste`) n'en fait pas partie (la nuit du bracelet le saute) :
+     il devient une sieste, quelle que soit son heure de fin, au lieu d'être refusé comme « sommeil nocturne » et
+     montré nulle part. Une nuit qui le couvre ou commence moins d'une heure après : refusé, comme avant (la nuit le
+     montre). Passé seulement par `flSiestesRejuger`, quand cette nuit est lue. */
+  function siesteFitcare(K, w, nf, finNuit, sansNuit, debNuitSuivante) {
     var d = +nf.debut * 1000, f = +nf.fin * 1000, dur = Math.round((f - d) / 60000);
     var plafond = (sansNuit && dur > CLASSIF.dureeMaxiSieste && flsPartNocturne(d, f) === 0) ? 360 : CLASSIF.dureeMaxiSieste;
     if (!(dur >= CLASSIF.dureeMiniRetenue && dur <= plafond)) return { raison: dur + ' min' };
@@ -4755,7 +5138,8 @@ function restageSleep(dayKey) {
        début de la nuit suivante qui arrive : il reste au registre, il ne devient pas une sieste. */
     var dd0 = new Date(d), minD = dd0.getHours() * 60 + dd0.getMinutes();
     var matinApresNuit = finNuit > 0 && minD < CLASSIF.nuitFinMin;
-    if (!matinApresNuit && !sansNuit && flsPartNocturne(d, f) >= CLASSIF.partNuitMini) return { raison: 'sommeil nocturne' };
+    var avantLaNuit = debNuitSuivante > 0 && Math.round(debNuitSuivante / 60000) - Math.round(f / 60000) >= CLASSIF.trouSoirSieste;   /* minutes arrondies, comme la nuit */
+    if (!matinApresNuit && !sansNuit && !avantLaNuit && flsPartNocturne(d, f) >= CLASSIF.partNuitMini) return { raison: 'sommeil nocturne' };
     var marche = function (a, b) { var mv = flsMarcheDans(K, a, b); return mv.suite >= MARCHE_SUITE_MINI && mv.pas >= MARCHE_PAS_MINI; };
     if (finNuit > 0) {
       if (d < finNuit) return { raison: 'dans la nuit' };
@@ -4800,11 +5184,18 @@ function restageSleep(dayKey) {
       var w = vivant ? window.flJourMontre(K) : flsLire('watch_' + K, null);
       if (!w) return 0;
       var nf = w.nuitFitcare, l = Array.isArray(w.siestesFitcare) ? w.siestesFitcare : [];
-      if (!nf && !l.length) return 0;
-      var n = w.night, fin = (n && +n.sleepStart > 0 && +n.sleepEnd > +n.sleepStart) ? +n.sleepEnd : 0;
       var ferme = function (x) { return x && x.valide !== false && +x.fin > +x.debut; };
-      var pose = function (x) {
-        return (Array.isArray(w.sommeils) ? w.sommeils : []).some(function (a) {
+      /* 15 déc. 2026 (relecture 2) — les sommeils du SOIR de la veille (rangés au jour de leur fin), fermés : jugés à
+         leur livraison, la nuit suivante encore inconnue (« sommeil nocturne » après 21 h, sieste avant). */
+      var midiV = (flsMinuit(K) - 12 * 3600) * 1000, Kv = flsCle(new Date(midiV));
+      var wv = vivant ? window.flJourMontre(Kv) : flsLire('watch_' + Kv, null), soirV = [];
+      if (wv) [wv.nuitFitcare].concat(Array.isArray(wv.siestesFitcare) ? wv.siestesFitcare : []).forEach(function (x) {
+        if (ferme(x) && +x.debut * 1000 >= midiV) soirV.push(x);
+      });
+      if (!nf && !l.length && !soirV.length) return 0;
+      var n = w.night, fin = (n && +n.sleepStart > 0 && +n.sleepEnd > +n.sleepStart) ? +n.sleepEnd : 0;
+      var pose = function (x, wj) {
+        return (Array.isArray((wj || w).sommeils) ? (wj || w).sommeils : []).some(function (a) {
           return a && a.type !== TYPE_NUIT && a.instrument === 'fitcare' && Math.abs(+a.debut - +x.debut * 1000) <= 60000 && +a.fin === +x.fin * 1000;
         });
       };
@@ -4812,7 +5203,8 @@ function restageSleep(dayKey) {
       var repos = tous.every(function (x) { return ferme(x) && +x.fin * 1000 <= now - CLASSIF.reveilSieste * 60000; });
       var apres10 = now >= (flsMinuit(K) + CLASSIF.nuitFinMin * 60) * 1000;
       var sig = [etat || '', fin, n ? String(n.sleepStart) + '/' + String(n.pasLus) : '', repos ? 1 : 0, apres10 ? 1 : 0]
-        .concat(tous.map(function (x) { return x.debut + '>' + x.fin + (x.valide === false ? 'o' : 'f'); })).join('|');
+        .concat(tous.map(function (x) { return x.debut + '>' + x.fin + (x.valide === false ? 'o' : 'f'); }))
+        .concat(soirV.map(function (x) { return 'v' + x.debut + '>' + x.fin; })).join('|');
       if (_siestesVues[K] === sig) return 0;
       _siestesVues[K] = sig;
       var change = 0;
@@ -4836,9 +5228,31 @@ function restageSleep(dayKey) {
           if (sie.sieste) change++;
         });
       }
+      /* 15 déc. 2026 (relecture 2) — LE SOMMEIL DU SOIR, UNE HEURE OU PLUS AVANT LA NUIT, EST UNE SIESTE
+         (`trouSoirSieste`). Endormie 21:30 → 22:30, levée, puis la nuit du bracelet à 00:45 : la nuit le saute, et
+         `siesteFitcare`, appelée à sa livraison, le refusait en « sommeil nocturne » : montré nulle part. Rejugé ici
+         contre la nuit qui vient d'être lue : fini une heure ou plus avant son début → sieste de la veille, quelle que
+         soit l'heure de fin. Une nuit qui le couvre le garde, et une sieste du soir qu'elle couvre maintenant se retire
+         (aussi celle d'avant 21 h, posée à sa livraison) : toujours montré, jamais deux fois.
+         Banc : tests/test-nuit-egale-bracelet.js (S8). */
+      var changeV = 0;
+      if (soirV.length && fin > 0) {
+        var finV = (wv.night && +wv.night.sleepStart > 0 && +wv.night.sleepEnd > +wv.night.sleepStart) ? +wv.night.sleepEnd : 0;
+        soirV.forEach(function (x) {
+          var dx = +x.debut * 1000, fx = +x.fin * 1000;
+          if (pose(x, wv)) { if (dx < fin && fx > +n.sleepStart) { siesteFitcareRetirer(Kv, wv, x); changeV++; } return; }
+          if (Math.round(+n.sleepStart / 60000) - Math.round(fx / 60000) < CLASSIF.trouSoirSieste) return;   /* minutes arrondies, comme la nuit */
+          var sie = siesteFitcare(Kv, wv, x, finV, false, +n.sleepStart);
+          flsLog('sieste ' + Kv + ' : sommeil du soir ' + new Date(dx).toTimeString().slice(0, 5) + '→' + new Date(fx).toTimeString().slice(0, 5)
+            + ', ' + Math.round((+n.sleepStart - fx) / 60000) + ' min avant la nuit — ' + (sie.sieste ? 'SIESTE de ' + sie.dormi + ' min' : 'pas une sieste : ' + sie.raison));
+          if (sie.sieste) changeV++;
+        });
+        if (changeV && vivant) window.wSaveK(Kv);
+        else if (changeV) flsEcrire('watch_' + Kv, wv);
+      }
       if (change && vivant) window.wSaveK(K);
       else if (change) flsEcrire('watch_' + K, w);
-      return change;
+      return change + changeV;
     } catch (e) { return 0; }
   };
 
@@ -4859,7 +5273,7 @@ function restageSleep(dayKey) {
       if (finNfN > minuit + 14 * 3600000 && finNfN - (+nfN.debut * 1000) > 3 * 3600000)
         N = Math.min(32 * 60, Math.ceil((finNfN - t0) / 60000) + 90);
       var lim = (borne != null) ? +borne : Date.now();
-      var H = new Array(N), P = new Array(N), i, j;
+      var H = new Array(N), P = new Array(N), QM = new Array(N), i, j;   /* QM : minute au pouls en quarantaine (`hrMasque`) */
       for (i = 0; i < N; i++) { H[i] = null; P[i] = 0; }
       var dv = new Date(minuit - 12 * 3600000);
       var Kv = dv.getFullYear() + '-' + (dv.getMonth() + 1) + '-' + dv.getDate();
@@ -4875,6 +5289,15 @@ function restageSleep(dayKey) {
           var k = Math.floor((ms - t0) / 60000);
           if (k >= 0 && k < N) H[k] = +x[1];
         }
+        /* 15 déc. 2026 (relecture 2 et 3) — les minutes d'un FAUX POULS SANS BATTEMENTS mis en quarantaine (identifiant
+           NÉGATIF, `sansBattements`) : mesurées, puis jugées fausses. Le stylo ne les compte pas en éveil « sans mesure ».
+           Une autre quarantaine (identifiant positif : bracelet non porté…) n'en est pas une mesure : elle reste « sans
+           pouls », donc de l'éveil au stylo. Aucune autre règle ne lit `QM`. */
+        (Array.isArray(w.hrMasque) ? w.hrMasque : []).forEach(function (x) {
+          if (!x || x[0] == null || x[0] < jr[2] || !(+x[2] < 0)) return;
+          var kQ = Math.floor((jr[1] + x[0] * 60000 - t0) / 60000);
+          if (kQ >= 0 && kQ < N) QM[kQ] = true;
+        });
         /* ═══ 25 oct. 2026 — LES PAS DE L'IPHONE QUAND LE BRACELET N'EN DONNE PAS
            `actDet` est le canal PAS DU BRACELET. Un capteur qui parle la langue
            commune du Bluetooth n'en a pas : `actDet` reste vide, et ce
@@ -4949,7 +5372,17 @@ function restageSleep(dayKey) {
          heure — sa photo (toutes les 10 min) qui monte date un mouvement à 10 min près ; sa mémoire
          de l'heure ne sert que là où la photo manque (lien coupé), sur l'heure entière de part et
          d'autre. Voir « UN LONG RÉVEIL DEMANDE UN TÉMOIN » et « LE POULS DOUBLÉ D'UN DORMEUR IMMOBILE ». */
-      var TB = { aH: false, code: new Array(N), PB: new Array(N) };
+      var TB = { aH: false, code: new Array(N), PB: new Array(N), codeV: new Array(N) };
+      /* 15 déc. 2026 (relecture) — les fichiers rangés à la VEILLE (un morceau de nuit fini avant minuit) : leurs
+         codes à part, lus seulement par « LA NUIT EST CELLE DU BRACELET » ; aucune autre règle ne les voit. */
+      try {
+        var wVTB = flsLire('watch_' + Kv, null) || {};
+        [wVTB.nuitFitcare].concat(Array.isArray(wVTB.siestesFitcare) ? wVTB.siestesFitcare : []).forEach(function (x) {
+          if (!x || !(+x.debut > 0) || !Array.isArray(x.hypno) || !x.hypno.length) return;
+          var dV = Math.round((+x.debut * 1000 - t0) / 60000);
+          for (var zV = 0; zV < x.hypno.length; zV++) { var kV = dV + zV; if (kV >= 0 && kV < N) TB.codeV[kV] = +x.hypno[zV]; }
+        });
+      } catch (eVTB) {}
       try {
         [wKN.nuitFitcare].concat(Array.isArray(wKN.siestesFitcare) ? wKN.siestesFitcare : []).forEach(function (x) {
           if (!x || !(+x.debut > 0) || !Array.isArray(x.hypno) || !x.hypno.length) return;
@@ -5836,12 +6269,148 @@ function restageSleep(dayKey) {
         }
       } catch (eD) {}
       }   /* fin du « if (!fx) » de la v2994 */
-      if (fin !== finCoeur || a0 !== debutCoeur) classer();
-      etendreTemoins(); if (EXT) { eveil = 0; dorm = []; etats = new Array(fin - a0); classerBoucle(); }
+      /* ═══ 15 déc. 2026 — LA NUIT EST CELLE DU BRACELET, À 100 % ═══════════════════════════════════════════
+         LE FAIT. Une utilisatrice, nuit du 14 au 15 déc. L'app du bracelet (F24H) : 23:18 → 07:44, éveil 1 h 35
+         (surtout vers 6 h et 6 h 45), profond 1 h 23, léger 4 h 43, paradoxal 0 h 44. FLINT : 23:18 → 05:31,
+         un bloc d'éveil 23:35 → 01:55 et des stades lus au pouls. Elle : celle du bracelet « correspond beaucoup
+         plus ». LA DÉCISION (Dino, 15 déc.) : « F24H, on leur fait confiance, on prend tous leurs stades et
+         toutes leurs nuits. Même pour le code c'est beaucoup plus simple. »
+         LA RÈGLE. Quand le bracelet a livré sa nuit avec son hypnogramme, FLINT montre CETTE nuit, telle que
+         l'app F24H l'affiche : son coucher (début du fichier ; une sieste du soir avant n'en est pas le début),
+         son réveil B (fin du dernier fichier de la chaîne) — sauf si NOTRE réveil tombe dans les 30 min qui
+         précèdent B (`REVEIL_MARGE_BRACELET`, Dino préfère alors le nôtre) — et chaque minute à SON code. La correspondance est celle de la notice — 0 éveil, 1 paradoxal, 2 léger,
+         3 profond — parce qu'on veut l'égalité avec l'app du fabricant (pas l'inversion lue le 18 nov. contre
+         WHOOP). Tout ce qui « corrigeait » le bracelet est court-circuité pour cette nuit : bornes recalculées
+         au pouls, « réveil = le nôtre » (`flFinAuReveil`), éveils au pouls et témoins (13 déc.), stades au
+         pouls, garde « ne finit / ne commence jamais par un éveil » (le fichier dit où la nuit commence et finit).
+         CE QUI RESTE : la fenêtre saisie au stylo (`fx`) garde le dernier mot ; le rendormi (25 nov.) : un
+         fichier suivant fait partie de la nuit s'il chevauche ou si « la nuit continue » (`laNuitContinue`,
+         moins de deux heures debout sans marche) — les minutes entre deux fichiers sont un éveil dans la nuit ;
+         un fichier encore OUVERT donne ce qu'il a, la nuit le dit (`braceletOuvert`) et le fichier fermé la
+         rescelle d'un bloc (`rescellerSiBesoin`). SECOURS : sans nuit du bracelet (pas de fichier, hypnogramme
+         vide), la lecture au cœur d'avant, à la lettre. Banc : tests/test-nuit-egale-bracelet.js. */
+      var logRB = wKN.logiciel || (flsLire('watch_' + Kv, null) || {}).logiciel, mRB = /[Vv](\d+)\.(\d+)(?:\.(\d+))?/.exec(String(logRB || '')), okRB = false;
+      if (mRB) { var vRB = [+mRB[1], +mRB[2], +(mRB[3] || 0)], refRB = [2, 3, 7]; okRB = true;
+        for (var qRB = 0; qRB < 3; qRB++) if (vRB[qRB] !== refRB[qRB]) { okRB = vRB[qRB] > refRB[qRB]; break; } }
+      var VB = null, CODE_VB = { 0: 'awake', 1: 'rem', 2: 'light', 3: 'deep' };
+      if (!fx && TB.aH && NUIT_COEUR.nuitDuBracelet !== false) {
+        try {
+          var wVB = flsLire('watch_' + Kv, null) || {}, vusVB = {}, lVB = [];
+          [wKN, wVB].forEach(function (j) {
+            [j.nuitFitcare].concat(Array.isArray(j.siestesFitcare) ? j.siestesFitcare : []).forEach(function (x) {
+              if (!x || !(+x.debut > 0) || !(+x.fin > +x.debut)) return;
+              var cX = Math.round(+x.debut / 60);
+              if (!vusVB[cX] || +x.fin > +vusVB[cX].fin) vusVB[cX] = x;
+            });
+          });
+          Object.keys(vusVB).forEach(function (cX) { lVB.push(vusVB[cX]); });
+          lVB.sort(function (x, y) { return +x.debut - +y.debut; });
+          var iVB = -1, nfVB = wKN.nuitFitcare, candVB = (typeof dB !== 'undefined' && dB && +dB.debut > 0) ? +dB.debut : (nfVB && +nfVB.debut > 0 ? +nfVB.debut : 0);
+          for (var zVB = 0; zVB < lVB.length; zVB++) if (Math.abs(+lVB[zVB].debut - candVB) <= 60) { iVB = zVB; break; }
+          /* LA SIESTE DU SOIR N'EST PAS LE COUCHER (tranché à la relecture 2 du 15 déc., `CLASSIF.trouSoirSieste`). Un
+             fichier de trois heures au plus (`dureeMaxiSieste`), fini avant minuit, suivi d'au moins 60 min sans fichier,
+             est une sieste, quelle que soit son heure de fin : la nuit commence après, et `flSiestesRejuger` la montre
+             (`siesteFitcare`). Moins de 60 min : il OUVRE la nuit, le trou compté en éveil. Jamais perdu, jamais deux fois. */
+          while (iVB >= 0 && iVB + 1 < lVB.length) {
+            /* le trou en minutes ARRONDIES, la mesure de `flSiestesRejuger` (le coucher est arrondi à la minute) */
+            var fS = +lVB[iVB].fin * 1000, trS = Math.round(+lVB[iVB + 1].debut / 60) - Math.round(+lVB[iVB].fin / 60);
+            if (!(fS > t0 && fS <= minuit && +lVB[iVB].fin - +lVB[iVB].debut <= CLASSIF.dureeMaxiSieste * 60
+                  && trS >= CLASSIF.trouSoirSieste)) break;
+            iVB++;
+          }
+          if (iVB >= 0 && !(Array.isArray(lVB[iVB].hypno) && lVB[iVB].hypno.length)) iVB = -1;
+          if (iVB >= 0) {
+            var finVB = +lVB[iVB].fin, ouvVB = lVB[iVB].valide === false, nVB = 1, chVB = [lVB[iVB]];
+            for (var yVB = iVB + 1; yVB < lVB.length; yVB++) {
+              var xVB = lVB[yVB];
+              if (!(+xVB.debut * 1000 <= finVB * 1000 + 60000 || laNuitContinue(K, +xVB.debut * 1000, finVB * 1000))) break;
+              if (+xVB.debut * 1000 >= t0 + (kB + 1) * 60000) break;   /* un fichier après la borne (« Traiter ») n'en est pas */
+              if (+xVB.fin >= finVB) { finVB = +xVB.fin; ouvVB = xVB.valide === false; }
+              nVB++; chVB.push(xVB);
+            }
+            var dVB = Math.round((+lVB[iVB].debut * 1000 - t0) / 60000), kVB = Math.min(Math.floor((finVB * 1000 - t0) / 60000), N, kB);   /* un réveil déclaré borne tout */
+            if (dVB >= 0 && kVB - dVB >= 60) VB = { debut: dVB, fin: kVB, ouvert: ouvVB, morceaux: nVB, chaine: chVB };
+          }
+        } catch (eVB) { VB = null; }
+        if (VB) {
+          flsLog('nuit ' + K + ' : la nuit du BRACELET, ' + hmE(VB.debut) + ' → ' + hmE(VB.fin) + ' (au cœur : ' + hmE(a0) + ' → ' + hmE(fin) + ', réveil '
+            + (fin <= VB.fin && fin >= VB.fin - NUIT_COEUR.reveilMargeBracelet ? 'de FLINT gardé' : 'du bracelet') + ')'
+            + (VB.morceaux > 1 ? ', en ' + VB.morceaux + ' morceaux' : '') + (VB.ouvert ? ' — son fichier est encore ouvert' : ''));
+          var fF = fin, gardeF = fF <= VB.fin && fF >= VB.fin - NUIT_COEUR.reveilMargeBracelet && fF - VB.debut >= 60;
+          a0 = VB.debut; fin = gardeF ? fF : VB.fin; reveilAuPic = false; srcDebut = 'bracelet'; VB.reveil = gardeF ? 'coeur' : 'bracelet';
+          /* `etats` (la lecture au pouls) est indexé depuis le début du dernier `classer()`, `debutCoeur` : le coucher a pu
+             bouger depuis (dernier pic, téléphone, bracelet) sans relecture. Indexé sur le coucher déplacé, un éveil de
+             06:00 → 06:20 s'affichait une heure plus tard (relecture 2 du 15 déc.). */
+          var etC = etats, a0C = debutCoeur;
+          eveil = 0; etats = new Array(fin - a0);
+          for (i = a0; i < fin; i++) {
+            var cVB = TB.code[i];   /* une minute entre deux fichiers de la chaîne : debout, donc éveillée */
+            if (cVB == null) cVB = TB.codeV[i];
+            if (cVB != null && CODE_VB[cVB]) etats[i - a0] = CODE_VB[cVB];
+            else {
+              /* une minute sans code : dans un fichier de la chaîne SANS hypnogramme, le secours (la lecture au cœur,
+                 sinon « repos + éveil ») ; entre deux fichiers, debout, donc éveillée (relecture du 15 déc.) */
+              var tM = t0 + i * 60000, dansF = VB.chaine.some(function (x) { return tM >= +x.debut * 1000 && tM < +x.fin * 1000; });
+              var stC = (i >= a0C && i - a0C < etC.length) ? etC[i - a0C] : undefined;
+              etats[i - a0] = !dansF || H[i] == null ? 'awake'
+                : (stC !== undefined ? (stC === 'awake' ? 'awake' : 'light') : (R[i] != null && F != null && R[i] <= F + NUIT_COEUR.eveil ? 'light' : 'awake'));
+            }
+            if (etats[i - a0] === 'awake') eveil++;
+          }
+        }
+      }
+      if (!VB && (fin !== finCoeur || a0 !== debutCoeur)) classer();
+      if (!VB) etendreTemoins(); if (!VB && EXT) { eveil = 0; dorm = []; etats = new Array(fin - a0); classerBoucle(); }
+      /* ═══ 13 déc. 2026 — LES RÉVEILS DE LA NUIT : ON ÉCOUTE LE BRACELET ═══════════════════════════════
+         LE FAIT. Lenny, première nuit (12 → 13 déc.) : « je ne me suis pas réveillé autant ». FLINT 2 h 52
+         d'éveil, l'app du bracelet 51 min. Des 172 min : 103 où le bracelet écrit « endormi », pouls à 56-64
+         quand son sommeil va de 49 à 58 (« repos + 6 » est réglé sur le cœur de Dino, et les marges ne
+         suivent la personne qu'après cinq journées pleines) ; 47 dans son second fichier, dont le détail
+         était jeté ; 20 où il écrit « éveillé ». Relevés du même logiciel : Félix (10 déc.) 45 min contre
+         17 au bracelet, Lionel (11 et 12 déc.) 65 contre 50, 142 contre 71. Dino : « go, on écoute ».
+
+         LA RÈGLE. Sous le logiciel 2.3.7 et après (celui qui écrit des éveils : avant, 0 min sur 15 nuits
+         sur 16), dans la nuit, sur les seules minutes que son hypnogramme couvre :
+           · il écrit « endormi » (1, 2, 3) → pas d'éveil, quel que soit le pouls, sauf le téléphone
+             déverrouillé, des pas de l'iPhone à cette minute, ou des pas AU POIGNET autour (son compteur,
+             `TB.PB` : un lever sans le téléphone garde l'éveil lu au pouls, comme avant) ;
+           · il écrit « éveillé » (0) → un éveil (l'union de la v3006, faite ici avant les stades).
+         Les minutes rendues au sommeil prennent leur stade au cœur, comme les autres.
+
+         CE QUI NE BOUGE PAS : les heures de coucher et de réveil (fixées plus haut), le trou entre deux
+         fichiers (il reste un réveil), une nuit sans détail du bracelet (au cœur), une nuit d'un logiciel
+         plus ancien ou sans logiciel connu. Banc : tests/test-reveils-du-bracelet.js.
+
+         PAS D'EXCEPTION « POULS TRÈS HAUT » : les faux pouls du bracelet (×2, ×3 : 30 nov., 8 déc.) sont
+         justement des pouls très hauts, et ils fabriquaient les faux réveils. Un vrai lever laisse des pas. */
+      /* 15 déc. 2026 — `okRB` (2.3.7 et après, connu) est lu plus haut, avec « LA NUIT EST CELLE DU BRACELET ». */
+      try {
+        if (!VB && okRB && TB.aH && !fx) {
+          var renduRB = 0, ajouteRB = 0;
+          for (var iRB = a0; iRB < fin; iRB++) {
+            var cRB = TB.code[iRB];
+            if (cRB == null) continue;
+            if (etats[iRB - a0] === 'awake') {
+              if (cRB !== 0 && !(P[iRB] > 0) && !(U && U[iRB]) && !TB.PB[iRB]) {
+                etats[iRB - a0] = null; eveil--; renduRB++;
+                if (R[iRB] != null) dorm.push(R[iRB]);
+              }
+            } else if (cRB === 0) {
+              etats[iRB - a0] = 'awake'; eveil++; ajouteRB++;
+              if (R[iRB] != null) { var jRB = dorm.indexOf(R[iRB]); if (jRB >= 0) dorm.splice(jRB, 1); }
+            }
+          }
+          if (renduRB || ajouteRB) flsLog('nuit ' + K + ' : réveils du BRACELET (' + logRB + ') — ' + renduRB + ' min de pouls haut rendues au sommeil, '
+            + ajouteRB + ' min « éveillé » du bracelet ajoutées');
+        }
+      } catch (eRB) {}
       var tot = fin - a0, dormi = Math.max(0, tot - eveil);
       dorm.sort(function (x, y) { return x - y; });
-      var deep = 0, rem = 0, light = 0;
-      if (dorm.length) {
+      var deep = 0, rem = 0, light = 0, stadesBracelet = false;
+      if (VB) {
+        stadesBracelet = true;
+        for (i = 0; i < etats.length; i++) { if (etats[i] === 'deep') deep++; else if (etats[i] === 'rem') rem++; else if (etats[i] === 'light') light++; }
+      } else if (dorm.length) {
         /* ═══ 25 oct. 2026 — LE NIVEAU NE SUFFIT PAS, IL FAUT LA RÉGULARITÉ ══
            Le découpage en quartiles du pouls forçait 25 % de sommeil profond
            PAR CONSTRUCTION, quelle que soit la nuit. Mesuré sur celle du 25 :
@@ -6100,10 +6669,9 @@ function restageSleep(dayKey) {
          prend le stade du bracelet ; une minute que son hypnogramme ne couvre pas garde le sien
          (léger s'il n'en a pas). Seulement si la nuit du bracelet COLLE à celle de FLINT
          (`flNuitFitcareCollee`) et en couvre au moins une heure. Banc : tests/test-stades-bracelet.js. */
-      var stadesBracelet = false;
       try {
         var wSB = flsLire('watch_' + K, null) || {}, nfSB = wSB.nuitFitcare;
-        if (/fitcare/.test(String(wSB.marque || '')) && nfSB && Array.isArray(nfSB.hypno) && nfSB.hypno.length >= 60
+        if (!VB && /fitcare/.test(String(wSB.marque || '')) && nfSB && Array.isArray(nfSB.hypno) && nfSB.hypno.length >= 60
             && +nfSB.fin > +nfSB.debut && window.flNuitFitcareCollee(nfSB, t0 + a0 * 60000, t0 + fin * 60000)) {
           var pasSB = (+nfSB.fin - +nfSB.debut) / nfSB.hypno.length, CODE_SB = { 0: 'awake', 1: 'rem', 2: 'light', 3: 'deep' }, nSB = 0;
           /* ═══ 1er nov. 2026 — NOS STADES D'ABORD (Dino : « on garde nos stades alors ») ═══
@@ -6160,7 +6728,7 @@ function restageSleep(dayKey) {
              (07:01, Dino et WHOOP). Couper donnerait 06:48. Ces minutes ne sont donc pas peintes en
              jaune : elles prennent le stade qui les précède.
          Une fenêtre saisie à la main (`fx`) n'est pas touchée. */
-      if (!fx) {
+      if (!fx && !VB) {
         var queueE = 0;
         while (queueE < etats.length - 60 && etats[etats.length - 1 - queueE] === 'awake') queueE++;
         if (queueE > 0) {
@@ -6189,11 +6757,28 @@ function restageSleep(dayKey) {
          minutes de tête sont du sommeil LÉGER. Rogner la tête, l'autre issue, décalait
          l'endormissement (29 oct. : 00:16 → 00:22, WHOOP 00:16 — voir `bornesFixes` dans
          `restageSleep`). Une fenêtre saisie à la main (`fx`) n'est pas touchée. */
-      if (!fx) {
-        var teteE = 0;
-        while (teteE < etats.length - 60 && etats[teteE] === 'awake') teteE++;
+      /* ═══ 12 déc. 2026 — LA TÊTE VA JUSQU'AU PREMIER SOMMEIL TENU ═══════════════════════════════
+         Nuit de Jess (11→12 déc.) : endormie à 23:57 comme le dit l'app, « Ma nuit » peignait 23:57 →
+         01:23 en jaune (pouls 70-73, le sien en s'endormant). La règle ne regardait que la PREMIÈRE
+         minute : une minute lue « léger » devant, et tout l'éveil derrière passait. Rejoué sur la nuit
+         du 29-30 oct. (bracelet avancé d'une heure) : « 1 min léger, 21 min jaune » sortait tel quel.
+         La tête, c'est maintenant tout ce qui précède le premier sommeil TENU — 10 minutes d'affilée,
+         la « latence au sommeil persistant » des études du sommeil. L'éveil d'avant devient du léger
+         (le choix A de Dino, inchangé) ; un réveil APRÈS 10 minutes de vrai sommeil reste un réveil.
+         Banc : tests/test-nuit-ne-commence-pas-par-un-eveil.js. */
+      if (!fx && !VB) {
+        var teteE = 0, tenuA = -1, suiteT = 0, TETE_TENU = 10;
+        for (var zH = 0; zH < etats.length; zH++) {
+          if (etats[zH] === 'awake') suiteT = 0;
+          else if (++suiteT >= TETE_TENU) { tenuA = zH - TETE_TENU + 1; break; }
+        }
+        if (tenuA > 0 && tenuA <= etats.length - 60) {
+          for (var zT = 0; zT < tenuA; zT++) if (etats[zT] === 'awake') { etats[zT] = 'light'; teteE++; }
+        } else if (tenuA < 0) {
+          while (teteE < etats.length - 60 && etats[teteE] === 'awake') teteE++;
+          for (var zT2 = 0; zT2 < teteE; zT2++) etats[zT2] = 'light';
+        }
         if (teteE > 0) {
-          for (var zT = 0; zT < teteE; zT++) etats[zT] = 'light';
           light += teteE; eveil = Math.max(0, eveil - teteE); dormi = Math.max(0, tot - eveil);
           flsLog('nuit ' + K + ' : ' + teteE + ' min d\'éveil en tête de nuit — le bracelet dit endormi : du léger, pas du jaune');
         }
@@ -6201,6 +6786,36 @@ function restageSleep(dayKey) {
       /* Le découpage que le graphe dessine : minutes consécutives de même stade
          fondues en un segment, `startMin` compté depuis le début de la nuit —
          la convention de `slStageSegs2` et de la nuit mesurée. */
+      /* ═══ 15 déc. 2026 — LE STYLO FIXE LES BORNES, PAS LE SOMMEIL ═══════════════════════════════════════
+         Étirer sa nuit au stylo (le réveil arrondi à 9 h quand on était debout à 8 h, le coucher avancé) ne
+         doit JAMAIS compter la fenêtre entière en sommeil. Dans la fenêtre saisie (`fx`), chaque minute que le
+         bracelet couvre prend SON code (0 éveil, 1 paradoxal, 2 léger, 3 profond — la notice, comme l'app
+         F24H) ; une minute qu'il ne couvre pas garde la lecture au cœur faite plus haut (pouls, pas, téléphone
+         déverrouillé = éveil) ; une minute SANS code du bracelet ET sans pouls est un ÉVEIL (relectures 2 et 3) :
+         au-delà de toute mesure (avant la première, après la dernière), ou au milieu sans aucun pouls à ± 7 min
+         (`R` nul : une minute manquante dans une nuit bien mesurée reste du sommeil), quelle que soit la longueur du
+         trou — sauf une minute d'un faux pouls sans battements en QUARANTAINE (`hrMasque`, identifiant négatif :
+         test-sans-battements), qui garde la lecture au cœur. Une fenêtre
+         plus courte que la nuit coupe ses stades à la fenêtre (rien n'est lu hors d'elle). Banc :
+         tests/test-nuit-egale-bracelet.js (§ D, S5, S9). */
+      if (fx) {
+        var CODE_FX = { 0: 'awake', 1: 'rem', 2: 'light', 3: 'deep' }, nFX = 0, vFX = 0, aHFX = TB.aH && NUIT_COEUR.nuitDuBracelet !== false;
+        var codeFX = function (k) { return aHFX ? (TB.code[k] != null ? TB.code[k] : TB.codeV[k]) : null; };   /* un fichier rangé à la veille aussi */
+        var prFX = -1, drFX = -1;   /* la première et la dernière minute MESURÉES de la fenêtre (pouls ou code du bracelet) */
+        for (i = a0; i < fin; i++) if (H[i] != null || codeFX(i) != null) { if (prFX < 0) prFX = i; drFX = i; }
+        for (i = a0; i < fin; i++) {
+          var cFX = codeFX(i);
+          if (cFX != null && CODE_FX[cFX]) { if (etats[i - a0] !== CODE_FX[cFX]) { etats[i - a0] = CODE_FX[cFX]; vFX++; } nFX++; }
+          /* ni code ni pouls : éveil au-delà des mesures, ou sans pouls à ± 7 min — sauf un faux pouls en quarantaine */
+          else if (H[i] == null && !QM[i] && (prFX < 0 || i < prFX || i > drFX || R[i] == null) && etats[i - a0] !== 'awake') { etats[i - a0] = 'awake'; vFX++; }
+        }
+        if (vFX) {   /* seulement si quelque chose a changé : sinon les comptes de la lecture au cœur restent les siens */
+          deep = 0; rem = 0; light = 0; eveil = 0;
+          for (i = 0; i < etats.length; i++) { var eFX = etats[i] || 'light'; if (eFX === 'deep') deep++; else if (eFX === 'rem') rem++; else if (eFX === 'awake') eveil++; else light++; }
+          dormi = Math.max(0, tot - eveil);
+        }
+        if (nFX) stadesBracelet = true;
+      }
       var stages = [], curSt = null;
       for (i = 0; i < etats.length; i++) {
         var st = etats[i] || 'light';
@@ -6270,7 +6885,7 @@ function restageSleep(dayKey) {
                stadesSource: stadesBracelet ? 'bracelet' : (quartilesUtiles ? 'coeur' : null),   /* v3002 */
                lowestHr: dorm.length ? dorm[0] : null,
                plancher: F, couverture: Math.round(couv * 100), lecteur: 'coeur', _est: true,
-               onsetSrc: srcDebut, reveilSrc: fx ? 'saisie' : 'coeur', premierSommeil: premierS ? { debut: t0 + premierS.debut * 60000, fin: t0 + premierS.fin * 60000 } : null, bedMinCoeur: (function () { var x = new Date(t0 + debutDuCoeur * 60000); return x.getHours() * 60 + x.getMinutes(); })(),
+               onsetSrc: srcDebut, reveilSrc: fx ? 'saisie' : (VB ? VB.reveil : 'coeur'), braceletOuvert: VB ? !!VB.ouvert : undefined, nuitBracelet: !!VB, premierSommeil: premierS ? { debut: t0 + premierS.debut * 60000, fin: t0 + premierS.fin * 60000 } : null, bedMinCoeur: (function () { var x = new Date(t0 + debutDuCoeur * 60000); return x.getHours() * 60 + x.getMinutes(); })(),
                entrees: window.flNuitEntrees(K, wake.getTime()),
                /* v3001 — CE QUE LA NUIT A LU, ET UN RÉVEIL AU BORD D'UN TROU (voir flNuitAttendDesDonnees). */
                minutesLues: window.flNuitMinutesLues(K, bed.getTime(), wake.getTime(), borne),
@@ -6521,7 +7136,16 @@ function restageSleep(dayKey) {
       if (!n || n.bedMin == null || n.wakeMin == null) return null;
       var circ = function (a, b) { var x = Math.abs(a - b) % 1440; return Math.min(x, 1440 - x); };
       var dDebut = circ(n.bedMin, f.bedMin), dFin = circ(n.wakeMin, f.wakeMin);
-      if (dFin > 5) { log('nuit ' + K + ' : le réveil a bougé de ' + dFin + ' min depuis le sceau — pas de rescellement (' + cause + '), la réouverture décidera'); return null; }
+      /* 15 déc. 2026 — LA NUIT DU BRACELET, FERMÉE, RESCELLE TOUT, RÉVEIL COMPRIS. Scellée sur un fichier encore
+         ouvert (lu à 05:30, elle dormait jusqu'à 07:44), la nuit gardait son réveil de 05:3x : « la réouverture
+         décidera », et rien ne décidait. Quand la nuit rangée est celle du bracelet (`reveilSrc` 'bracelet',
+         voir « LA NUIT EST CELLE DU BRACELET ») et que son fichier est FERMÉ, le sceau suit le bracelet en entier
+         dès qu'il en diffère d'une minute (coucher, réveil, dormi, éveil, stades). Jamais un sceau posé au stylo :
+         la main garde le dernier mot. */
+      var brac = (n.nuitBracelet || n.reveilSrc === 'bracelet') && !n.braceletOuvert && n.source !== 'manuel' && f.src !== 'manuel' && f.rescelle !== 'manuel';
+      var diffB = brac && !!(dDebut || dFin || n.sleepMin !== f.asleep || n.awake !== f.awake
+        || (f.deep != null && n.deep !== f.deep) || (f.rem != null && n.rem !== f.rem) || (f.light != null && n.light !== f.light));
+      if (dFin > 5 && !brac) { log('nuit ' + K + ' : le réveil a bougé de ' + dFin + ' min depuis le sceau — pas de rescellement (' + cause + '), la réouverture décidera'); return null; }
       var contenu = (cause === 'sansBattements') && (n.sleepMin !== f.asleep || n.awake !== f.awake);
       /* 19 nov. 2026 — LE FICHIER DU BRACELET CHANGE AUSSI L'INTÉRIEUR DE LA NUIT. Depuis la v3113 les
          trois règles du témoin lisent son hypnogramme : à bornes ÉGALES, la nuit ne compte plus le même
@@ -6538,18 +7162,19 @@ function restageSleep(dayKey) {
         var depuisReveil = Date.now() - msDe(K, +f.wakeMin);
         dedans = eDedans > 5 && K === cleDe(new Date()) && depuisReveil >= 0 && depuisReveil <= 240 * 60000;
       }
-      if (!dDebut && !contenu && !dedans) return null;
+      if (!dDebut && !contenu && !dedans && !diffB) return null;
       try { if (typeof window.flintSommeilRecalculer === 'function') window.flintSommeilRecalculer(); } catch (e) {}
       var rs = window.flNuitResceller(K, cause);
       if (rs && rs.ok) {
         var g = window.flNuitFigee(K);
-        if (g && g.wakeMin !== f.wakeMin) {
+        if (g && g.wakeMin !== f.wakeMin && !brac) {
           g.wakeMin = f.wakeMin;
           try { if (typeof DB !== 'undefined' && DB && DB.set) DB.set('nuitFige_' + K, g); else localStorage.setItem('nuitFige_' + K, JSON.stringify(g)); } catch (e) {}
         }
       }
       log('nuit ' + K + ' : sceau ' + (rs && rs.ok ? 'réécrit' : 'inchangé') + ' (' + cause + ') — endormissement ' + f.bedMin + '→' + n.bedMin
-          + (dedans ? ', intérieur changé par le fichier du bracelet (dormi ' + f.asleep + '→' + n.sleepMin + ', éveil ' + f.awake + '→' + n.awake + ')' : '') + ', réveil gardé ' + f.wakeMin);
+          + (dedans ? ', intérieur changé par le fichier du bracelet (dormi ' + f.asleep + '→' + n.sleepMin + ', éveil ' + f.awake + '→' + n.awake + ')' : '')
+          + (brac ? ', la nuit du bracelet en entier (réveil ' + f.wakeMin + '→' + n.wakeMin + ', dormi ' + f.asleep + '→' + n.sleepMin + ')' : ', réveil gardé ' + f.wakeMin));
       return rs;
     } catch (e) { return null; }
   }

@@ -3613,7 +3613,7 @@ window.flEntreesJour=function(off){try{
   ss.forEach(function(o,idx){
    var d0=mn(o.start), d1=(d0!=null)?d0+(o.dur||30):null;
    if(!_dansFen(d0))return;   /* v2015 — l autre journee vecue la reclame */
-   var sieste=o.type==='nap';
+   var sieste=o.type==='nap'; var _sl=null;try{_sl=(sieste&&typeof flSiesteLigne==='function')?flSiesteLigne(K,o,false):null;}catch(e){}   /* 14 déc. 2026 — la sieste dit si elle compte, et ce qu'elle retire à la nuit de ce soir */
    /* v1704 — L'ÉTAT, ET LA NOTE QUI EN DÉCOULE.
       LA NOTE NE S'AFFICHE PLUS QUAND ELLE N'EST PAS MESURÉE. Cette ligne
       appelait `actStrain(o)` et montrait tout ce qui en sortait — y compris son
@@ -3666,7 +3666,7 @@ window.flEntreesJour=function(off){try{
              srcs:(_et&&_et.sources&&_et.sources.length?_et.sources.join('+'):null),
              valeur:sieste?hm(o.dur||0)
                    :((_et&&_et.note!=null)?String(_et.note).replace('.',flSeparateurDecimal()):null),
-             source:'seance', rang:idx, jour:K, veille:(K!==_civil), pas:(sieste?null:(o.pas!=null?o.pas:null)), avgHr:(sieste||o.avgHr==null?null:Math.round(o.avgHr)),
+             source:'seance', rang:idx, jour:K, veille:(K!==_civil), siesteEtat:(_sl?_sl.etat:null), siesteCredit:(_sl?_sl.credit:null), siesteSoir:(_sl?_sl.soir:null), siesteStable:(_sl?!!_sl.stable:null), siesteSig:(_sl?_sl.sig:null), pas:(sieste?null:(o.pas!=null?o.pas:null)), avgHr:(sieste||o.avgHr==null?null:Math.round(o.avgHr)),
              tri:(d0==null?9999:d0)+dec});
   });
   var mm=[];try{mm=DB.get('meals_'+K,[])||[];}catch(x){}
@@ -5612,15 +5612,15 @@ function getRecoveryZone(s){s=Math.min(100,Math.max(0,s||0));return s<=33?'low':
    blanc : vert (67-99), JAUNE (34-66, avant orange — illisible comme zone
    intermediaire), rouge (1-33). */
 function getRecoveryColor(s){return {low:'#FF0026',medium:'#FFDE00',high:'#19EC06'}[getRecoveryZone(s)];}
-function openMeasure(){haptic();var ex=document.getElementById('msheet');if(ex)ex.remove();var log=DB.get('bodylog',{})[tk()]||{};var d=document.createElement('div');d.id='msheet';d.className='mpick';
+function openMeasure(){haptic();var ex=document.getElementById('msheet');if(ex)ex.remove();var log=DB.get('bodylog',{})[tk()]||{},_met=(typeof flMetrique!=='function'||flMetrique());var d=document.createElement('div');d.id='msheet';d.className='mpick';
  d.innerHTML='<div class="mpbd" onclick="closeMeasure()"></div><div class="mpsh"><div class="mphd"><span>Ajouter une mesure</span><button type="button" onclick="closeMeasure()"><i class="ti ti-x"></i></button></div>'+
- '<div class="msbody"><label class="msf"><span>Poids</span><div class="msin"><input id="msW" type="text" inputmode="decimal" step="0.1" placeholder="—" value="'+(log.weight!=null?log.weight:'')+'"><em>kg</em></div></label>'+
+ '<div class="msbody"><label class="msf"><span>Poids</span><div class="msin"><input id="msW" type="text" inputmode="decimal" step="0.1" placeholder="—" value="'+(log.weight!=null?(_met?log.weight:Math.round(log.weight*22.0462262)/10):'')+'"><em>'+(_met?'kg':'lb')+'</em></div></label>'+
  '<label class="msf"><span>Masse grasse <small>(optionnel)</small></span><div class="msin"><input id="msBf" type="text" inputmode="decimal" step="0.1" placeholder="—" value="'+(log.bf!=null?log.bf:'')+'"><em>%</em></div></label>'+
  '<p class="msnote">La masse maigre est calculée automatiquement à partir de ces deux valeurs.</p>'+
  '<button class="msave" type="button" onclick="saveMeasure()">Enregistrer</button></div></div>';
  document.body.appendChild(d);requestAnimationFrame(function(){d.classList.add('show')});setTimeout(function(){var w=document.getElementById('msW');if(w)w.focus()},260)}
 function closeMeasure(){var d=document.getElementById('msheet');if(d){d.classList.remove('show');setTimeout(function(){if(d)d.remove()},220)}}
-function saveMeasure(){var _pfl=function(id){return parseFloat(String((document.getElementById(id)||{}).value||'').replace(',','.'));};var w=_pfl('msW'),bf=_pfl('msBf');if(!w||w<20||w>400){toast('Entre un poids valide');return}var log=DB.get('bodylog',{}),k=tk(),rec={weight:Math.round(w*10)/10};if(bf>0&&bf<70){rec.bf=Math.round(bf*10)/10;rec.lean=Math.round(w*(1-bf/100)*10)/10}else if(log[k]&&log[k].bf){rec.bf=log[k].bf;rec.lean=Math.round(w*(1-log[k].bf/100)*10)/10}log[k]=rec;DB.set('bodylog',log);if(typeof flRangerLean==='function')flRangerLean();closeMeasure();haptic(12);_tSel=null;renderMetrend();toast('Mesure enregistrée')}
+function saveMeasure(){var _pfl=function(id){return parseFloat(String((document.getElementById(id)||{}).value||'').replace(',','.'));};var w=_pfl('msW'),bf=_pfl('msBf');if(w>0&&typeof flMetrique==='function'&&!flMetrique())w=w/2.20462262;w=Math.round(w*10)/10;if(!(w>=30&&w<=250)){toast('Entre un poids valide');return}var _r=(typeof flPoidsPeser==='function')?flPoidsPeser(w,null,{source:'saisie'}):true;if(_r===false){toast('Entre un poids valide');return}var log=DB.get('bodylog',{}),k=tk(),rec=Object.assign({},log[k]||{});if(_r===true)rec.weight=w;var _wl=+rec.weight||(typeof flPoidsCorps==='function'?+flPoidsCorps():0)||w;if(bf>0&&bf<70)rec.bf=Math.round(bf*10)/10;if(rec.bf>0)rec.lean=Math.round(_wl*(1-rec.bf/100)*10)/10;log[k]=rec;DB.set('bodylog',log);if(typeof flRangerLean==='function')flRangerLean();closeMeasure();haptic(12);_tSel=null;renderMetrend();toast(_r==='a-confirmer'?'Écart de plus de 10 % en moins de 7 jours : pesée à confirmer':'Mesure enregistrée')}   /* 7 déc. 2026 — l unité de l utilisateur (250 lb tapés = 113,4 kg rangés), et la pesée passe par flPoidsPeser : elle met à jour le profil si elle est la plus récente, attend une confirmation si elle saute (AUDIT-TOUS-LES-CORPS-7-dec.md, 2 et 5) */
 function daySparkSVG(M,k,on){var vals=[];for(var i=6;i>=0;i--)vals.push(M.val(tk2off(k,-i)));var vv=vals.filter(function(x){return x!=null});if(vv.length<2)return '<div class="mt2sparkph"></div>';var mn=Math.min.apply(null,vv),mx=Math.max.apply(null,vv);if(mn===mx){mn-=1;mx+=1}var W=88,H=34,col='#C2BDB4';var pts=vals.map(function(x,i){return x==null?null:[6+i*(W-12)/6,H-5-(x-mn)/(mx-mn)*(H-12)]}).filter(Boolean);var d=pts.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ');var dots=pts.map(function(p){return '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="1.9" fill="'+col+'"/>'}).join('');return '<svg viewBox="0 0 '+W+' '+H+'" class="mt2spark" preserveAspectRatio="none"><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'+dots+'</svg>'}
 function buildDayCards(M,b){var host=document.getElementById('tCards');if(!host)return;var todayK=tk(),selK=_tDaySel,list,html='';
  if(_tRange==='6M'){list=[];for(var i=29;i>=0;i--)list.push(tk(-i))}else{list=trendPts(M,_tRange,_tOff).map(function(p){return dkey(p.date)})}
@@ -7289,7 +7289,7 @@ window.flSerieSommeil=function(N,off){
      AFFICHÉ et jamais réinjecté : rien ne le relit pour calculer. */
   var bj=null;try{bj=(typeof flBesoinJour==='function')?flBesoinJour(kk):null;}catch(e){}
   var bMin=(bj&&bj.min>0)?bj.min:secours;
-  if(h!=null)dt=Math.max(0,dt+(bMin/60-h));
+  var _cs=0; if(h!=null){try{_cs=(typeof flSiesteCreditNuit==='function')?(+flSiesteCreditNuit(kk)||0):0;}catch(e){} dt=Math.max(0,dt+(bMin/60-h-_cs/60));}   /* 14 déc. 2026 — la sieste prouvée de la veille, même crédit que le besoin */
   var bAj=null;try{bAj=(typeof flBesoinJourAjuste==='function')?flBesoinJourAjuste(kk):null;}catch(e){}
   var aMin=(bAj&&bAj.min>0)?bAj.min:bMin;
   /* ═══ v2212 — « QUALITÉ DE SOMMEIL » MONTRE LE SCORE, PLUS L EFFICACITÉ ═══
@@ -7328,7 +7328,7 @@ window.flSerieSommeil=function(N,off){
             heures:h,besoin:bMin/60,besoinSrc:(bj&&bj.src)||'valeur par défaut',
             besoinAjuste:aMin/60,
             besoinAjusteSrc:(bAj&&bAj.src)||(bj&&bj.src)||'valeur par défaut',
-            dette:h!=null?Math.round(dt*100)/100:null});
+            dette:h!=null?Math.round(dt*100)/100:null, siesteH:(h!=null&&_cs>0)?_cs/60:null});   /* 14 déc. 2026 — le crédit de sieste de cette nuit : le Coach refait la dette avec */
  }
  return out;
 };
@@ -7552,7 +7552,7 @@ window.flSommeilData=function(_argJour){try{
       CE QU'ON REND ALORS : aucune courbe, et `fcPartielle` pour que l'écran
       affiche une attente au lieu d'un cadre vide — un cadre vide se lit comme
       « rien n'a été mesuré », ce qui serait faux aussi. */
-   if(n&&n.bedMin!=null&&n.wakeMin!=null){
+   if(!n)brut=[];   /* 12 déc. 2026 — sans nuit, pas de courbe : Lenny (bracelet mis à 14 h) voyait son pouls de l'APRÈS-MIDI dessiné sous « Pas de nuit mesurée ici ». */ if(n&&n.bedMin!=null&&n.wakeMin!=null){
     var _min=(n.wakeMin>=n.bedMin)?(n.wakeMin-n.bedMin):(1440-n.bedMin+n.wakeMin);
     if(_min>0&&brut.length<_min*0.5){fcCouv=brut.length/_min;fcPartielle=true;brut=[];}
    }
@@ -9758,7 +9758,7 @@ window.flAgeFlintAu=function(off,maintenant,cache){try{
  var d=0,poids=0,tV=null,tR=null,tS=null;
  if(hrv!=null){var normeH=Math.max(25,68-0.7*Math.max(0,age-20));
   tV=borne(-(hrv-normeH)/0.7); d+=tV; poids++;}
- if(rhr!=null){tR=borne((rhr-60)*0.15); d+=tR; poids++;}
+ if(rhr!=null){tR=borne((rhr<60?rhr-60:rhr>70?rhr-70:0)*0.15); d+=tR; poids++;}   /* 12 déc. 2026, Dino : un cœur bas rajeunit comme avant ; de 60 à 70 bpm la nuit, plus aucune pénalité ; au-delà, compté depuis 70 */
  if(slp!=null){tS=Math.max(-2.5,Math.min(2.5,(7.5-slp)*1.2)); d+=tS; poids++;}
  if(!poids)return null;
  var ecart=Math.max(-10,Math.min(10,d/poids*(poids>=2?1:0.6)));
@@ -9940,7 +9940,7 @@ window.flProfilData=function(){try{
     depuis='Sur FLINT depuis '+MOIS[d.getMonth()]+' '+d.getFullYear();break;}}
   }
  }catch(e){}
- var poids=null; try{poids=p.weight||null;
+ var poids=null; try{poids=((typeof flPoidsAu==='function')?flPoidsAu():0)||p.weight||null;   /* 7 déc. 2026 — le poids EN USAGE, celui des calculs : la pesée la plus récente (flint-nutrition.js) */
   /* v2492 — la DERNIERE pesee, pas la derniere ECRITE. Sans tri, cette ligne rendait l entree inseree en dernier ; `flPoidsCorps`, lui, prend la plus recente. Deux lecteurs du meme kilo qui divergent : c est exactement la v1225. */
   if(poids==null){var bl=DB.get('bodylog',{})||{},ks=flJoursTries(bl);
    if(ks.length)poids=bl[ks[ks.length-1]].weight;}}catch(e){}
@@ -10006,7 +10006,7 @@ window.flProfilData=function(){try{
    var bs=(typeof flBesoinSommeil==='function')?flBesoinSommeil():null;
    return {min:(b.min==null?null:b.min), base:(b.base==null?null:b.base),
            dette:(b.dette==null?null:b.dette), effort:(b.effort==null?null:b.effort),
-           choisi:!!(bs&&bs.choisi), plafonne:!!b.plafonne,
+           choisi:!!(bs&&bs.choisi), plafonne:!!b.plafonne, sieste:(b.sieste>0?b.sieste:null), ceSoir:(function(){try{var _c=(typeof flBesoinCeSoir==='function')?flBesoinCeSoir():null;return (_c&&_c.min>0)?_c.min:null;}catch(e){return null;}})(),   /* 14 déc. 2026 — la sieste d'hier déduite, et le besoin de CE SOIR pour le coucher */
            nuits:(b.nuits==null?null:b.nuits), src:(b.src||null)};
   }catch(e){return null;}})(),
 
@@ -10364,12 +10364,12 @@ window.flProfilAvatar=function(dataURL){
  return false;};
 
 window.flProfilSet=function(champ,valeur){try{
- var p=getProfile();
+ var p=getProfile(), _n=+String(valeur==null?'':valeur).replace(',','.'); if((champ==='age'||champ==='taille'||champ==='poids'||champ==='besoin')&&!(_n>0))return false;   /* 7 déc. 2026 — UNE FEUILLE VIDÉE N ÉCRIT RIEN : vide, 0 ou « abc » passaient au clamp et devenaient 10 ans, 120 cm, 30 kg, 8 h choisies (AUDIT-TOUS-LES-CORPS-7-dec.md, 10) */
  switch(champ){
   case 'prenom': p.name=String(valeur||'').slice(0,24); break;
-  case 'age':    p.age=Math.max(10,Math.min(100,Math.round(+valeur||0))); break;
-  case 'taille': p.height=Math.max(120,Math.min(230,Math.round(+valeur||0))); break;
-  case 'poids':  p.weight=Math.max(30,Math.min(250,Math.round((+valeur||0)*10)/10)); break;
+  case 'age':    if(_n<16)return false; p.age=Math.min(100,Math.round(_n)); break;   /* 16 ans au moins, comme l onboarding (17) */
+  case 'taille': p.height=Math.max(120,Math.min(230,Math.round(_n))); break;
+  case 'poids':  var _w=Math.max(30,Math.min(250,Math.round(_n*10)/10)); if(typeof flPoidsArchiver==='function')flPoidsArchiver(p,_w); p.weight=_w; p.weightDate=tk(0); break;   /* 7 déc. 2026 — le poids est DATÉ, l ancien reste dans l histoire (flint-nutrition.js) */
   case 'sexe':   p.gender=(valeur==='f'||valeur==='h')?valeur:''; break;
   case 'reveil': p.wake=String(valeur||'07:00'); break;
   /* ═══ 13 sept. 2026 — LE DRAPEAU QUE PERSONNE N'ÉCRIVAIT ═════════════
@@ -10389,7 +10389,7 @@ window.flProfilSet=function(champ,valeur){try{
      `flOnboardApply`, lui, n'est pas touché — sa roue est à 8 pour tout le
      monde, et poser le drapeau là rendrait la recommandation par âge de
      nouveau inatteignable, ce qui est le défaut d'origine à l'envers. */
-  case 'besoin': p.need=Math.max(5,Math.min(12,Math.round((+valeur||8)*10)/10));
+  case 'besoin': p.need=Math.max(5,Math.min(12,Math.round(_n*10)/10));
                  p.needChoisi=true; break;
   case 'objectif': var _gn=function(g){g=String(g||'');return (g==='masse'||g==='prise')?'prise':(g==='seche'?'seche':'maintien');};
    var _neuf=String(valeur||'recup'); if(p.kcalSrc==='choix'&&_gn(_neuf)!==_gn(p.goal))p.kcalSrc='plan'; p.goal=_neuf; break;   /* 28 sept. 2026 — la feuille promet « il fixe tes cibles de calories » : un NOUVEL objectif rend la main au plan (AUDIT-NOUVEAUX-PROFILS-28-SEPT.md). Le même, ré-enregistré — la feuille pré-coche l objectif courant —, ne touche pas à un apport choisi : 2 100 choisis tombaient à 1 900 (R7). recup et maintien, masse et prise sont le même objectif */
@@ -10406,7 +10406,7 @@ window.flProfilSet=function(champ,valeur){try{
     var n=new Date(),a=n.getFullYear()-d.getFullYear();
     var m=n.getMonth()-d.getMonth();
     if(m<0||(m===0&&n.getDate()<d.getDate()))a--;
-    if(a>=10&&a<=100)p.age=a;}}catch(e){}})();
+    if(a>=16&&a<=100)p.age=a;}}catch(e){}})();
    break;
   default: return false;
  }
@@ -10477,7 +10477,7 @@ window.flOnboardApply=function(j){try{
  var _gs=(p.gabaritSource=p.gabaritSource||{}); if(j.naissance)_gs.birth='saisie';
  if(j.sexe==='h'||j.sexe==='f'||j.sexe==='autre'){p.gender=(j.sexe==='autre')?'':j.sexe;_gs.gender='saisie';}   /* 28 sept. 2026 — « Autre » est un choix : il efface l ancien h/f d un rejeu, et Apple Santé ne le remplit plus (AUDIT-NOUVEAUX-PROFILS-28-SEPT.md) */
  if(+j.taille>=120&&+j.taille<=230){p.height=Math.round(j.taille);_gs.height='saisie';}
- if(w!=null){p.weight=w;_gs.weight='saisie';}
+ if(w!=null){if(typeof flPoidsArchiver==='function')flPoidsArchiver(p,w);p.weight=w;p.weightDate=tk(0);_gs.weight='saisie';}
  if(/^[0-2]?[0-9]:[0-5][0-9]$/.test(String(j.reveil||'')))p.wake=String(j.reveil);
  if(+j.besoin>=5&&+j.besoin<=12){p.need=Math.round(j.besoin);p.needChoisi=(j.besoinChoisi===true);}   /* 28 sept. 2026 — la règle part de la NUIT DESSINÉE : pré-remplie, elle n est pas choisie, et `need≠8` coupait la dette et le besoin mesuré (S1). Les unités ne s écrivent plus ici : le natif pousse le réglage en vigueur (flUnitesNatif) (AUDIT-NOUVEAUX-PROFILS-28-SEPT.md) */
  var GM={'Sèche':'seche','Maintien':'maintien','Prise de masse':'prise'};
@@ -11809,16 +11809,16 @@ window.flSiesteStades=function(K,deb,dur){try{
  var p=String(K||'').split('-');
  if(p.length!==3)return null;
  var minuit=flMinuitDe(K);
- var t0=minuit+deb*60;
+ var t0=minuit+deb*60; /* 14 déc. 2026 — LES STADES DU BRACELET FITCARE. Sa sieste arrive avec SON hypnogramme (watch.siestesFitcare[].hypno : une case par minute, codes 0 éveil · 1 paradoxal · 2 léger · 3 profond). Ce lecteur ne lisait que la puce d'avant (flintSleepChunks) : 1re sieste de Dino le 14 déc., 89 min de stades reçus, aucun montré (« Ya pas les stades ? »). On les lit D'ABORD, convertis aux codes du moteur (1 profond · 2 léger · 3 paradoxal · autre éveil) ; la puce reste le repli. */ var _fc=new Array(dur),_fv=0,_FC={0:0,1:3,2:2,3:1}; try{var _w=DB.get('watch_'+K,null),_sf=(_w&&Array.isArray(_w.siestesFitcare))?_w.siestesFitcare:[]; for(var _m=0;_m<dur;_m++){var _t=t0+_m*60; for(var _j=0;_j<_sf.length;_j++){var _e=_sf[_j]; if(!_e||!(+_e.debut>0)||!Array.isArray(_e.hypno)||!_e.hypno.length)continue; var _ix=Math.floor((_t-Math.floor(+_e.debut/60)*60)/60); if(_ix<0||_ix>=_e.hypno.length)continue; var _cv=_FC[_e.hypno[_ix]]; if(_cv!=null){_fc[_m]=_cv;_fv++;} break;}}}catch(e){} var _fok=_fv>=Math.ceil(dur/2);
 
  var ch=[];try{ch=DB.get('flintSleepChunks',[])||[];}catch(e){}
- if(!ch.length)return null;
+ if(!ch.length&&!_fok)return null;
 
  /* Une minute peut etre couverte par plusieurs tranches (elles se chevauchent
     par construction, cf. `chunksFor`). La PREMIERE qui la porte suffit : les
     doublons de meme depart sont deja ecartes en amont. */
- var codes=new Array(dur), vus=0;
- for(var m=0;m<dur;m++){
+ var codes=_fok?_fc:new Array(dur), vus=_fok?_fv:0;
+ for(var m=0;m<dur&&!_fok;m++){
   var t=t0+m*60, v=null;
   for(var i=0;i<ch.length;i++){
    var c=ch[i]; if(!c||!c.start||!c.stages||!c.stages.length)continue;
@@ -11889,7 +11889,7 @@ window.flSiesteData=function(s,K){try{
     posee en v1315, quand une sinusoide dessinait une jolie sieste pour
     n importe quelle sieste. Un graphique absent se comprend ; un graphique
     invente ne se corrige jamais, parce que personne ne le soupconne. */
- var fc=null;
+ var fc=null; var _sv=null;try{_sv=(typeof flSiesteLigne==='function')?flSiesteLigne(K,s,true):null;}catch(e){}   /* 14 déc. 2026 — ce que vaut la sieste (flint-sommeil.js) */
  try{
   var w=DB.get('watch_'+K,null);
   var pts=(w&&w.hr)?w.hr.filter(function(x){
@@ -11924,7 +11924,7 @@ window.flSiesteData=function(s,K){try{
      les deux : la duree de la fenetre est alors le seul chiffre honnete. */
   tempsReveil:st?hm(st.eveilMin):null,
   score:null, efficacite:null, reveils:null, /* 7 sept. 2026 — fin PROBABLE quand la montre a fermé la sieste avec le dernier pouls et que le moteur l'a prolongée (flsProlongerSansPouls) */ finProbable:(s.prolonge>0)?('la montre a perdu le pouls à '+hhmm(fin-s.prolonge)+' ; fin estimée '+(s.prolongeJusqu==='pas'?'au premier pas':s.prolongeJusqu==='pouls'?'au retour du pouls':'sur la peau et l immobilité')+' ('+s.prolonge+' min)'):null,
-  besoin:null, besoinH:null, dormiH:(st?st.dormiMin:dur)/60, detteH:null,
+  besoin:null, besoinH:null, dormiH:(st?st.dormiMin:dur)/60, detteH:null, siesteEtat:(_sv?_sv.etat:null), siesteSig:(_sv?_sv.sig:null), siestePalier:(_sv&&_sv.valeur?_sv.valeur.palier:null), siesteRaison:(_sv&&_sv.valeur?_sv.valeur.motif:null), creditMin:(_sv&&_sv.nuit>0?_sv.nuit:null), creditCeSoir:(_sv?!!_sv.ceSoir:null), tardive:(_sv&&_sv.valeur?!!_sv.valeur.tardive:null), inertie:(_sv&&_sv.valeur&&_sv.valeur.inertie!=null?!!_sv.valeur.inertie:null),
   besoinMinimumH:null, besoinEffortH:null, besoinDetteH:null,
   oxygene:null, stressNuit:null,
   semaine:null, mois:null, regularite:null
@@ -12018,7 +12018,7 @@ window.flAccueilData=function(_argJour){try{
     minuit et la premiere synchro du matin, le jour courant n a pas encore sa
     nuit. Au-dela d un jour, montrer une vieille nuit sur l ecran d aujourd hui
     la ferait passer pour recente ; mieux vaut un ecran vide. */
- var _dec=0,_cleNuit=K;
+ var _dec=0,_cleNuit=K,_bCeSoir=null;
  /* Le repli ne vaut QUE pour aujourd hui. Quand on consulte une date passee, on
     montre CETTE date ou rien : lui substituer la veille ferait defiler les jours
     sans que le contenu change, ce qui donne l impression que rien ne bouge. */
@@ -12237,9 +12237,9 @@ window.flAccueilData=function(_argJour){try{
                affiche ne change. Mesure et chiffre dans
                RAPPORT-TROIS-DETTES-11-SEPT.md §4. */
             besoinNuitMin:(function(){try{if(typeof flSansBracelet==='function'&&flSansBracelet())return null;
-             var _b=(typeof flBesoinNuitDuJour==='function')
+             var _b=(K===tk(0)&&typeof flBesoinCeSoir==='function')?(_bCeSoir=flBesoinCeSoir()):(typeof flBesoinNuitDuJour==='function')   /* 14 déc. 2026 — le coucher de CE SOIR lit le besoin de la nuit qui vient (sieste et effort du jour compris), plus celui de la nuit dormie */
                     ?flBesoinNuitDuJour(_cleNuit||tk(0)):null;
-             return (_b&&_b.min!=null)?_b.min:null;}catch(e){return null;}})(),
+             return (_b&&_b.min!=null)?_b.min:null;}catch(e){return null;}})(), besoinNuitAttente:(_bCeSoir&&_bCeSoir.siesteAttente)?true:null,
             part:sPct, etat:sEtat, jour:_cleNuit,
             /* ═══ v1793 — LA NUIT DIT QU ELLE EST EN COURS D ANALYSE ═════════
                Dino : « on doit voir que le sommeil a ete detecte et que c est
@@ -12502,7 +12502,7 @@ window.flAccueilData=function(_argJour){try{
           ecarts-types ; le moteur rendait `z` et le Swift savait le lire, mais
           personne ne le RECOPIAIT ici : le verdict retombait sur les degres en
           dur, huit jours, bancs verts. Garde : test-chaine-temperature.js. */
-       if(_t&&_t.z!=null)_l.z=_t.z; if(_t&&_t.reference!=null){_l.reference=_t.reference;_l.q1=_t.q1;_l.q3=_t.q3;_l.peau=_t.valeur;_l.nuits=_t.nuits;if(_t.sigma!=null)_l.sigma=_t.sigma;}   /* 4 nov. 2026 — le Moniteur affiche l'ÉCART en gros, comme WHOOP, et la peau dans la fiche */
+       if(_t&&_t.z!=null)_l.z=_t.z; if(_t&&_t.nuits!=null)_l.nuits=_t.nuits; if(_t&&_t.reference!=null){_l.reference=_t.reference;_l.q1=_t.q1;_l.q3=_t.q3;_l.peau=_t.valeur;if(_t.sigma!=null)_l.sigma=_t.sigma;}   /* 13 déc. — nuits même sans référence : la colonne écrit « Encore N nuits » */   /* 4 nov. 2026 — le Moniteur affiche l'ÉCART en gros, comme WHOOP, et la peau dans la fiche */
        return _l;})()]},
     /* LE POIDS NE S EVAPORE PAS EN UNE NUIT. La ligne ne lisait que le releve
        DU JOUR : ne pas monter sur la balance un matin affichait un tiret, comme
@@ -17467,7 +17467,7 @@ function flPlanSuivreReference(){try{
  kcal=Math.round(kcal);
  var w=0;try{w=(typeof flPoidsCorps==='function')?(+flPoidsCorps()||0):0;}catch(e){w=0;}
  if(!(w>0))w=+p.weight||0; var _wr=(_pr&&_pr.poidsRef)||w;
- var prot=_wr>0?Math.round((goal==='seche'?2.2:2)*_wr):(+p.protGoal||0);   /* 28 sept. 2026 — sur le poids de RÉFÉRENCE (IMC ≤ 25) : 352 g/j à 160 kg n était la recommandation de personne */
+ var prot=_wr>0?Math.round((goal==='seche'?2.2:2)*_wr):(+p.protGoal||0); if(kcal<1500&&prot*4>0.4*kcal)prot=Math.floor(0.4*kcal/4);   /* 7 déc. 2026 — sous 1 500 kcal, les protéines ne passent pas 40 % de l apport : 167 g dans 1 299 kcal en laissaient 631 au reste (AUDIT-TOUS-LES-CORPS-7-dec.md, 16) */   /* 28 sept. 2026 — sur le poids de RÉFÉRENCE (IMC ≤ 25) : 352 g/j à 160 kg n était la recommandation de personne */
  var bouge=false;
  if(!_choix&&Math.abs((+p.kcalGoal||0)-kcal)>=10){p.kcalGoal=kcal;bouge=true;}
  if(prot>0&&(+p.protGoal||0)!==prot){p.protGoal=prot;bouge=true;}
@@ -17480,7 +17480,7 @@ function flNutGoals(){var _pl=null;try{_pl=flPlanSuivreReference();}catch(e){}
  if(p.kcalSansBudget===true)kcal=0;else if(!kcal){try{kcal=(typeof flDepenseReference==='function'&&flDepenseReference())||0;}catch(e){kcal=0;}}   /* 30 sept. 2026 — « Ça ne m intéresse pas » (onboarding) : aucun budget ; les protéines restent */
  if(!prot){try{var _w=(typeof flPoidsCorps==='function')?flPoidsCorps():(+p.weight||0);var _pr2=(typeof flPrudenceApport==='function')?flPrudenceApport():null;if(_pr2&&_pr2.poidsRef)_w=_pr2.poidsRef;
                 if(_w>0)prot=Math.round(1.6*_w);}catch(e){prot=0;}}
- if(!kcal&&!prot)return {kcal:null,prot:null,carb:null,fat:null};
+ if(!kcal&&!prot)return {kcal:null,prot:null,carb:null,fat:null}; if(kcal>0&&kcal<1500&&prot*4>0.4*kcal)prot=Math.floor(0.4*kcal/4);   /* 7 déc. 2026 — même plafond pour un apport choisi (16) */
  var carb=p.carbGoal,fat=p.fatGoal;
  if(p.kcalSansBudget===true){carb=null;fat=null;}else if(carb==null||fat==null){var rest=Math.max(0,(kcal||0)-(prot||0)*4);carb=Math.round(rest*0.6/4);fat=Math.round(rest*0.4/9);}
  return {kcal:kcal||null,prot:prot||null,carb:(carb==null?null:+carb),fat:(fat==null?null:+fat),prudence:(_pl&&!_pl.choix&&_pl.prudence)||_prudC||null};}   /* 28 sept. 2026 — le garde-fou appliqué, pour qu un écran le dise (R2) */
@@ -18961,7 +18961,7 @@ function flNQuickWeight(){var doc=flNdoc();var p=getProfile();var w0=p.weight||7
  var bg=flNSheet('flnQwSheet',html);var kg=[];for(var i=50;i<=120;i++)kg.push(i);
  flNWheel(doc,doc.getElementById('flnQw'),kg,w0-50);
  bg.querySelector('#flnQwX').addEventListener('click',function(){flNSheetClose('flnQwSheet');});
- bg.querySelector('#flnQwOk').addEventListener('click',function(){var w=50+doc.getElementById('flnQw')._val();var pp=getProfile();pp.weight=w;DB.set('profile',pp);flNWeightLogPush(w);flNSheetClose('flnQwSheet');flNGoalsHub();mdNutrition(doc);try{haptic&&haptic(12);}catch(e){}flNToast('Poids mis à jour : '+w+' kg');});
+ bg.querySelector('#flnQwOk').addEventListener('click',function(){var w=50+doc.getElementById('flnQw')._val();var pp=getProfile();if(typeof flPoidsArchiver==='function')flPoidsArchiver(pp,w);pp.weight=w;pp.weightDate=tk(0);DB.set('profile',pp);flNWeightLogPush(w);flNSheetClose('flnQwSheet');flNGoalsHub();mdNutrition(doc);try{haptic&&haptic(12);}catch(e){}flNToast('Poids mis à jour : '+w+' kg');});
  flNSheetOpen('flnQwSheet');}
 
 /* ═══════════ 11. WIZARD 5 étapes (1 écran, état) ═══════════ */
@@ -19014,16 +19014,16 @@ function flNWizPlan(){var G=flN.G,delta='—',date='—';
     deux objectifs que l'on choisit quand on y tient. On applique désormais
     l'écart quotidien À la référence, au lieu de repartir de la constante. */
  var _ref=(typeof flDepenseReference==='function'&&flDepenseReference())||0, base=_ref||2400;
- var prot=Math.round(2*G.w);
- if(G.goal!=='Maintien'){var d=Math.abs(G.t-G.w),wk=Math.ceil(d/G.rate),daily=Math.round(G.rate*7700/7/10)*10;
-  base=G.goal==='Sèche'?base-daily:base+daily;prot=Math.round((G.goal==='Sèche'?2.2:2)*G.w);
+ var _pr=(typeof flPrudenceApport==='function')?flPrudenceApport():null,_g=G.goal,_rt=+G.rate||0.5,_prud=null,_wr=(_pr&&_pr.poidsRef)||G.w; if(_pr){_rt=Math.min(_rt,(_g==='Prise de masse')?_pr.rythmeMaxPrise:_pr.rythmeMax);if(_pr.sansDeficit&&_g==='Sèche'){_g='Maintien';_prud=_pr.raison;}if(_pr.sansSurplus&&_g==='Prise de masse'){_g='Maintien';_prud='obesite';}} var prot=Math.round(2*_wr);   /* 7 déc. 2026 — LES GARDE-FOUS DU PLAN VALENT AUSSI ICI (flPrudenceApport) : rythme ≤ 1 % du poids, pas de déficit pour un mineur, une grossesse, un IMC < 18,5, plancher, protéines sur le poids de référence. L aperçu d une sèche à 13 ans et 35 kg annonçait 255 kcal (AUDIT-TOUS-LES-CORPS-7-dec.md, 11) */
+ if(_g!=='Maintien'){var d=Math.abs(G.t-G.w),wk=Math.ceil(d/_rt),daily=Math.round(_rt*7700/7/10)*10;
+  base=_g==='Sèche'?base-daily:base+daily;prot=Math.round((_g==='Sèche'?2.2:2)*_wr);
   delta=(G.t<G.w?'−':'+')+d+' kg en ~'+wk+' sem';
   var end=new Date(Date.now()+wk*7*864e5),mo=flMoisCourts();
   date='vers le '+end.getDate()+' '+mo[end.getMonth()];}
- return {goal:G.goal,base:base,prot:prot,delta:delta,date:date,surRef:_ref>0};}
+ var _bm=(typeof flMetaBase==='function')?flMetaBase():null; if(_ref>0){if(_bm>0&&base<_bm)base=_bm; if(_pr&&_g==='Sèche'&&base<_pr.plancher)base=Math.min(_ref,_pr.plancher);} base=Math.round(base); if(base<1500&&prot*4>0.4*base)prot=Math.floor(0.4*base/4); return {goal:G.goal,base:base,prot:prot,delta:delta,date:date,surRef:_ref>0,prudence:_prud,rythme:_rt};}
 function flNWizApply(){var pl=flNWizPlan(),G=flN.G,doc=flNdoc();var p=getProfile();
  var GM={'Sèche':'seche','Maintien':'maintien','Prise de masse':'prise'};
- p.goal=GM[G.goal]||'maintien';p.weight=G.w;p.kcalGoal=pl.base;p.protGoal=pl.prot;p.kcalSrc='plan';
+ p.goal=GM[G.goal]||'maintien';if(typeof flPoidsArchiver==='function')flPoidsArchiver(p,G.w);p.weight=G.w;p.weightDate=tk(0);p.kcalGoal=pl.base;p.protGoal=pl.prot;p.kcalSrc='plan';
  if(G.goal!=='Maintien'){p.targetWeight=G.t;p.rate=G.rate;}
  DB.set('profile',p);flNWeightLogPush(G.w);
  flNClose('screen-fln-wizard');flNGoalsHub();mdNutrition(doc);
@@ -19302,7 +19302,7 @@ function mdGet(key,off){var s=sensorOf(tk(off));function n(x){return (x==null?nu
   case 'sleepeff':var n1=sleepNight(tk(off));return n1&&n1.efficiency!=null?n1.efficiency:null;
   case 'sleepresto':var n2=sleepNight(tk(off));return n2&&n2.asleep?Math.round(n2.restorative/n2.asleep*100):null;
   case 'timeinbed':var n3=sleepNight(tk(off));return n3?+(n3.inBed/60).toFixed(1):null;
-  case 'sleepdebt':var n4=sleepNight(tk(off));return n4?+((flBesoinJour(tk(off)).min-n4.asleep)/60).toFixed(1):null;
+  case 'sleepdebt':var n4=sleepNight(tk(off));if(n4&&off===0){try{if(typeof flNuitPublicationOuverte==='function'&&!flNuitPublicationOuverte(tk(0)))n4=null;else if(typeof flNuitServir==='function')n4=flNuitServir(tk(0),n4);}catch(e){}}return n4&&n4.asleep!=null?+((flBesoinJour(tk(off)).min-n4.asleep)/60).toFixed(1):null;   /* 13 déc. 2026 — LA DETTE NE COMPTE QUE LES NUITS QUE LA PAGE SOMMEIL MONTRE. Ce matin, la même porte que `flSommeilData` (publication, puis sceau) : sans elle la carte « Dette de sommeil » chiffrait une nuit que la page disait absente (« Pas de nuit mesurée » au-dessus de « dim 0h30 »). Banc : tests/test-dette-nuit-acceptee.js */
   case 'vo2':/* v1553 — UNE SEULE FORMULE. Cette ligne en avait une (15,3 x FCmax
      theorique / FC de repos du capteur) pendant que la carte du tableau de bord
      appelait `flVo2Max` — qui prend la FCmax MESUREE, la FC de repos NOCTURNE, et
@@ -23194,7 +23194,7 @@ function pfxBodyClose(){var bg=document.getElementById('pfxSheetBg');bg.classLis
 /* LOT4 : glisser-vers-le-bas sur la feuille pfx (element statique, cable une fois) */
 try{(function(){var p=document.querySelector('#pfxSheetBg .pfx-sheet');if(p&&!p._flDrag){p._flDrag=1;flSheetDrag(p,pfxBodyClose);}})();}catch(e){}
 function pfxBodySave(){var v=pfxWheelVal(),p=getProfile();
- if(PFX.kind==='w'){p.weight=v;DB.set('profile',p);try{flNWeightLogPush(v);}catch(e){}
+ if(PFX.kind==='w'){if(typeof flPoidsArchiver==='function')flPoidsArchiver(p,v);p.weight=v;p.weightDate=tk(0);DB.set('profile',p);try{flNWeightLogPush(v);}catch(e){}
   var bl=DB.get('bodylog',{});bl[tk()]=Object.assign({},bl[tk()]||{},{weight:v});DB.set('bodylog',bl);try{if(typeof flRangerLean==='function')flRangerLean();}catch(e){}
   toast('Poids '+v+' kg enregistré ✓');}
  else{p.height=v;DB.set('profile',p);toast('Taille '+v+' cm enregistrée ✓');}
@@ -23373,7 +23373,7 @@ function wipeData(){if(!confirm('Vider TOUTES les données (démo incluse) et re
 function exportData(){const dump={};Object.keys(localStorage).forEach(k=>dump[k]=localStorage.getItem(k));const t=JSON.stringify(dump,null,2);try{const blob=new Blob([t],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='flint-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('⬇️ Données exportées (flint-data.json)')}catch(e){try{navigator.clipboard.writeText(t);toast('📋 Données copiées')}catch(e2){toast('Export impossible')}}}
 
 /* ===== Coach IA (réponses fondées sur les données du jour) ===== */
-const APP_VERSION='v3144';
+const APP_VERSION='v3147';
 async function checkUpdate(auto){try{const r=await fetch('sw.js?cb='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/flint-v(\d+)/);if(m){const liveN=+m[1],curN=+((APP_VERSION.match(/(\d+)/)||['0'])[0]);if(liveN>curN){if(auto){forceUpdate();return}const b=document.getElementById('updBanner');if(!b)return;b.style.display='block';b.textContent='⬆️ Nouvelle version (flint-v'+liveN+') — appuie pour mettre à jour'}}}catch(e){}}
 async function forceUpdate(){toast('Mise à jour…');try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k)}}catch(e){}location.replace(location.href.split('?')[0]+'?v='+Date.now())}
 if(!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint)&&(function(){try{return localStorage.getItem('flintForceShell')!=='1';}catch(e){return true;}})())ensureDemo();
@@ -24821,7 +24821,7 @@ document.addEventListener('visibilitychange',function(){if(document.hidden)retur
    z-index 85-88 : la nav de la maquette reste visible (fini l'ancienne page avec l'ancien menu). ===== */
 function flPfP(){try{return getProfile()||{};}catch(e){return {};}}
 function flPfSaveP(p){try{DB.set('profile',p);}catch(e){}}
-function flPfWeight(){var p0=flPfP();if(p0.weight!=null&&p0.weight>0)return p0.weight;
+function flPfWeight(){var p0=flPfP();if(typeof flPoidsAu==='function'){var _wu=flPoidsAu();if(_wu>0)return _wu;}if(p0.weight!=null&&p0.weight>0)return p0.weight;
  /* v2492 — par DATE : trie en texte, ce lecteur rendait la pesee de septembre du 1er octobre au 31 decembre. */ try{var bl=DB.get('bodylog',{})||{};var ks=flJoursTries(bl);for(var i=ks.length-1;i>=0;i--){if(bl[ks[i]]&&bl[ks[i]].weight!=null)return bl[ks[i]].weight;}}catch(e){}return null;}
 function flPfHeight(){return flPfP().height||null;}
 function flPfName(){return (flPfP().name||'').trim().split(' ')[0];}
@@ -24903,7 +24903,7 @@ function flPfMesure(doc,kind){var isW=kind==='poids';var val=isW?(flPfWeight()!=
    el.querySelector('.pfm-p').addEventListener('click',function(){v=Math.min(isW?250:230,+(v+step).toFixed(1));paint();});
    el.querySelector('.pfm-ok').addEventListener('click',function(){
     var p=flPfP();
-    if(isW){p.weight=v;flPfSaveP(p);try{flNWeightLogPush(v);}catch(e){}try{var bl=DB.get('bodylog',{})||{};bl[tk()]=Object.assign(bl[tk()]||{},{weight:v});DB.set('bodylog',bl);if(typeof flRangerLean==='function')flRangerLean();}catch(e){}}
+    if(isW){if(typeof flPoidsArchiver==='function')flPoidsArchiver(p,v);p.weight=v;p.weightDate=tk(0);flPfSaveP(p);try{flNWeightLogPush(v);}catch(e){}try{var bl=DB.get('bodylog',{})||{};bl[tk()]=Object.assign(bl[tk()]||{},{weight:v});DB.set('bodylog',bl);if(typeof flRangerLean==='function')flRangerLean();}catch(e){}}
     else{p.height=v;flPfSaveP(p);}
     close();flPfMain(doc);
     try{flOkShow('Enregistré',(isW?v+' kg':v+' cm'));}catch(e){}});});}
@@ -26638,8 +26638,7 @@ window.flMetriquesCourse=function(id,debutSec,finSec,estCourse){
      });
     });
     var _n=0;
-    Object.keys(_p).forEach(function(jk){
-     if(window.flJourSansDetection&&window.flJourSansDetection(jk))return;   /* 10 déc. 2026 — que du manuel : la séance lancée a déjà sa carte (flint-porte.js) */
+    Object.keys(_p).forEach(function(jk){ if(window.flJourSansDetection&&window.flJourSansDetection(jk))return;   /* 10 déc. 2026 — que du manuel : la séance lancée a déjà sa carte (flint-porte.js) */
      var cur=DB.get('sessions_'+jk,[])||[];
      /* Les seances SAISIES A LA MAIN sont conservees : elles viennent de
         l utilisateur. Celles devinees par l app sont remplacees par celles que
@@ -27759,7 +27758,7 @@ window.flMetriquesCourse=function(id,debutSec,finSec,estCourse){
    var _bl=(w&&w.actDet&&w.actDet.length)?w.actDet:null; if(_bl&&typeof _avP==='number'){var _dP=flBraceletDepuis();_bl=_bl.filter(function(c){return c&&+c[0]*1000>=_dP;});if(!_bl.length)_bl=null;}
    var _j=(_bl&&window.flPas&&window.flPas.journee)?window.flPas.journee(_bl,k):null;
    var _ph=(!_j&&w&&Array.isArray(w.pasHeure)&&w.pasHeure.length&&typeof window.flPasHeure==='function')?window.flPasHeure(w.pasHeure):null;   /* 27 oct. — le Fitcare : ses pas heure par heure (pas.js) */
-   var _pasB=_j?_j.pas:(_ph?_ph.pas:((w&&w.steps>0)?w.steps:0));
+   var _pasB=_j?_j.pas:(_ph?Math.max(_ph.pas,(w&&w.steps>0)?w.steps:0):((w&&w.steps>0)?w.steps:0));   /* 12 déc. 2026 — Lenny, bracelet mis à 14 h, une longue marche dans Paris : 170 pas. La mémoire horaire (.step) peut rester figée sur sa première heure tant que la connexion dure ; le compteur du jour du bracelet, lui, avance. On prend le PLUS GRAND des deux : un compteur remis à zéro (4 sept.) ne gagne pas, une mémoire figée non plus. */
    var _hB=_j?_j.heures:(_ph?_ph.heures:0);
    /* ═══ v2021 — CE REPLI LISAIT LE CANAL BRUT, ET IL N EST PLUS PROPRE ═════
       La regle des paquets etales avait ete posee en v2016 pour les calories
@@ -29426,8 +29425,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
   window.flActiviteEnCours=function(k){
    try{
     k=k||tk();
-    if(k!==tk())return null;              /* une journee passee n a rien d ouvert */
-    if(window.flJourSansDetection&&window.flJourSansDetection(k))return null;   /* 10 déc. 2026 — que du manuel */
+    if(k!==tk())return null; if(window.flJourSansDetection&&window.flJourSansDetection(k))return null;   /* une journee passee n a rien d ouvert ; 10 déc. 2026 — que du manuel */
     var m=detectMarches(k); if(!m||!m.length)return null;
     var d=new Date(), maintenant=d.getHours()*60+d.getMinutes();
     var der=m[m.length-1], _fin=(der.endMin!=null)?der.endMin:der.fin;   /* 29 oct. 2026 — une marche detectee porte `endMin` : lire l ancien champ laissait la derniere marche du jour « en cours » toute la journee et « Terminer » l ecrivait sans fin (dur NaN). Banc : test-activite-en-cours.js */
@@ -29868,8 +29866,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       `try`, parce qu'une observation n'a pas le droit de casser une détection. */
    try{window.flOmbreC&&window.flOmbreC(K,det);}catch(e){}
    var w=watchOf(K);var names=(w&&w.sessNames)||{};var dis=(w&&w.disSess)||[];
-   var cur=DB.get('sessions_'+K,[])||[];if(window.flSeulementDeclare)cur=window.flSeulementDeclare(K,cur);   /* 10 déc. 2026 — que du manuel (flint-porte.js) */
-   if(window.flSansAutoDeLaVeille)cur=window.flSansAutoDeLaVeille(K,cur);if(window.flSansAutoDuPoulsDouble)cur=window.flSansAutoDuPoulsDouble(K,cur);   /* 6 nov. 2026 ; 10 nov. : flint-sommeil.js */
+   var cur=DB.get('sessions_'+K,[])||[];if(window.flSeulementDeclare)cur=window.flSeulementDeclare(K,cur);if(window.flSansAutoDeLaVeille)cur=window.flSansAutoDeLaVeille(K,cur);if(window.flSansAutoDuPoulsDouble)cur=window.flSansAutoDuPoulsDouble(K,cur);   /* 6 nov. 2026 ; 10 nov. : flint-sommeil.js ; 10 déc. : que du manuel (flint-porte.js) */
    /* LA MONTRE PRIME SUR LA DEVINETTE. Quand le bracelet a lui-meme reconnu des
       seances (seance), on ne les remplace pas par ce que la courbe laisse
       supposer : il sait ce qu il a mesure, nous ne faisons qu inferer. Sans
@@ -30043,8 +30040,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       (la règle de la v1238 — une absence de mesure n'est pas une mesure
       d'absence — vaut désormais pour toutes les sources, pas seulement pour les
       séances automatiques déjà passées). */
-   var _sansDet=!!(window.flJourSansDetection&&window.flJourSansDetection(K)); if(_sansDet)rows=[];   /* 10 déc. 2026 — que du manuel : aucune détection fraîche n'entre (flint-porte.js) */
-   var _canon=flReconcilierSeances(cur,rows,K,dis); if(window.flSansAvantBracelet)_canon=window.flSansAvantBracelet(K,_canon); if(window.flSeulementDeclare)_canon=window.flSeulementDeclare(K,_canon);   /* 9 déc. 2026 — rien de détecté avant le bracelet ; le déclaré reste (flint-porte.js) */
+   var _sansDet=!!(window.flJourSansDetection&&window.flJourSansDetection(K)); if(_sansDet)rows=[];   /* 10 déc. 2026 — que du manuel : aucune détection fraîche n'entre */ var _canon=flReconcilierSeances(cur,rows,K,dis); if(window.flSansAvantBracelet)_canon=window.flSansAvantBracelet(K,_canon); if(window.flSeulementDeclare)_canon=window.flSeulementDeclare(K,_canon);   /* 9 déc. 2026 — rien de détecté avant le bracelet ; le déclaré reste (flint-porte.js) */
    try{flDeriverMetriques(K,_canon);}catch(e){}try{if(typeof window.flJournalSansMouvement==='function')window.flJournalSansMouvement(K,_canon);}catch(e){}   /* v1711 — une seule période ; 16 nov. 2026 — le pouls haut sans mouvement est ÉCRIT, jamais retiré (flint-classement.js) */
    DB.set('sessions_'+K,_canon);return rows;}catch(e){return [];}}
   window._flSyncSessions=syncSessions;
@@ -30527,18 +30523,18 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
   }catch(e){return null;}};
 
   window.flAge=function(){try{
-   var p=getProfile()||{};
+   var K=arguments[0], p=getProfile()||{}, _kq=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(K==null?'':K));   /* 7 déc. 2026 — L ÂGE À LA DATE K (un jour passé garde l âge qu il avait), et jamais sous 16 ans dans le moteur, comme l onboarding : 10 à 15 ans comptent pour 16, les protections du mineur restent (AUDIT-TOUS-LES-CORPS-7-dec.md, 4 et 17) */
    /* L AGE SE CALCULE A LA LECTURE, depuis la date de naissance. Le champ `age`
       est bien pose a la saisie, mais il se perime au prochain anniversaire et
       personne ne le corrige, ce que le commentaire de la saisie disait vouloir
       eviter. On garde donc `birth` pour verite et `age` en secours seulement. */
    if(p.birth){var _q=String(p.birth).split('-'),d=(_q.length===3)?new Date(+_q[0]>=1900?+_q[0]:NaN,+_q[1]-1,+_q[2]):new Date(p.birth);   /* 28 sept. 2026 — en date LOCALE : lue en UTC, l âge changeait la veille de l anniversaire à l ouest (C12). Et jamais avant 1900 : `new Date(55,…)` rend 1955, et un ancien natif en calendrier japonais écrit « 0055-03-12 » (Shōwa 55) — 71 ans au lieu de 46 ; l année invalide redonne « âge inconnu », comme avant (R6) */
-    if(!isNaN(d)){var n=new Date(),a=n.getFullYear()-d.getFullYear(),
+    if(!isNaN(d)){var n=_kq?new Date(+_kq[1],+_kq[2]-1,+_kq[3],12):new Date(),a=n.getFullYear()-d.getFullYear(),
      m2=n.getMonth()-d.getMonth();
      if(m2<0||(m2===0&&n.getDate()<d.getDate()))a--;
-     if(a>=10&&a<=100)return a;}}
+     if(a>=10&&a<=100)return Math.max(16,a);}}
    var b=+p.age||0;
-   return (b>=10&&b<=100)?b:null;
+   return (b>=10&&b<=100)?Math.max(16,b):null;
   }catch(e){return null;}};
 
   /* LE MAXIMUM CARDIAQUE REELLEMENT ATTEINT, sur six mois.
@@ -30614,8 +30610,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
        prolonge. On n accepte donc un candidat que s il tombe DANS une seance
        reconnue par la detection, qui exige deja une charge accumulee et une
        duree minimale. Marcher vite ne suffira jamais, meme avec un pic isole. */
-    var ss=DB.get('sessions_'+K,null);
-    if(!ss||!ss.length)continue;
+    var ss=DB.get('sessions_'+K,null)||[];
     var plages=[];
     ss.forEach(function(x){
      if(x.type==='nap')return;
@@ -30623,15 +30618,16 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
      var d0=(+sp[0])*60+(+sp[1]);
      plages.push([d0,d0+(+x.dur||0)]);
     });
-    if(!plages.length)continue;
 
     var pe=flPtsEveil(K);
     if(!pe||pe.length<3)continue;
-    var dedans=pe.filter(function(p){
+    var dedans=plages.length?pe.filter(function(p){
      var mn=p[0]%1440;
      return plages.some(function(pl){return mn>=pl[0]&&mn<=pl[1];});
-    });
-    if(dedans.length<3)continue;
+    }):[];
+    /* 12 déc. 2026 — « chaque corps » : un effort SOUTENU compte même hors séance lancée (flint-zones.js, flPicSoutenu) */
+    var soutenu=(typeof window.flPicSoutenu==='function')?window.flPicSoutenu(pe):0;
+    if(dedans.length<3&&!soutenu)continue;
     /* LE PIC DE LA SEANCE, ET RIEN D AUTRE.
        Le premier jet retenait le TROISIEME point le plus haut, par prudence
        contre l artefact. C etait compenser en aval un travail qui revient au
@@ -30640,7 +30636,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
        absolue est desormais dans `flHrPropre`, ou elle profite a tout le monde ;
        ici on prend donc ce qu on cherche vraiment, le sommet atteint pendant un
        effort reconnu. C est exactement cela, une frequence maximale. */
-    var pic=Math.max.apply(null,dedans.map(function(x){return x[1];}));
+    var pic=Math.max(dedans.length>=3?Math.max.apply(null,dedans.map(function(x){return x[1];})):0,soutenu);
     if(pic>best){best=pic;quand=K;}
     _flFcPics.push(pic);
    }
@@ -30650,13 +30646,13 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
 
   var _flPointeCache=null;
   window.flFcMax=function(){try{
-   var p=getProfile()||{};
+   var K=arguments[0], p=getProfile()||{};
    /* LA VALEUR SAISIE A L ONBOARDING COMPTE AUTANT QUE CELLE DU PROFIL.
       Le grand onboarding demande deja une frequence maximale et la range dans
       `onb.fcMax`, un bloc que personne ne relisait : la reponse de
       l utilisateur etait perdue et l app continuait d estimer. */
    var m=+p.hrMax||+p.fcMax||+((p.onb||{}).fcMax)||0;
-   if(m>=120&&m<=230)return {v:Math.round(m),src:'mesurée'};
+   if(m>=120&&m<=230&&!(m<160&&(function(){try{var _rs=(typeof flFcReposStable==='function')?flFcReposStable():null;return !!(_rs&&m<_rs.v+40);}catch(e){return false;}})()))return {v:Math.round(m),src:'mesurée'};   /* 7 déc. 2026 — une maximale saisie à moins de 40 battements du repos stable est une faute de saisie : ignorée, on estime par l âge (AUDIT-TOUS-LES-CORPS-7-dec.md, 8) */
 
    /* v1233 — SANS AGE, ON REGARDE CE QUE LE CŒUR A REELLEMENT ATTEINT.
       Rendre `null` bloquait TOUT l ecran Effort : pas de FC max, pas de zones,
@@ -30669,7 +30665,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       jours est typiquement proche de la maximale sans l atteindre — et on
       l annonce comme « observee », jamais comme mesuree. L ecran peut alors
       inviter a completer au lieu de se taire. */
-   var a=flAge();
+   var a=flAge(K);
    if(!a){
     /* v1234 — LE BALAYAGE EST MEMORISE, SINON IL GELE L ECRAN.
        La v1233 relisait TRENTE JOURS de courbe cardiaque a CHAQUE appel de
@@ -30769,7 +30765,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
      l onboarding, on ne le corrige pas. Cette fonction ne sert qu a proposer une
      valeur juste quand il n a rien dit, la ou l app posait huit heures pour tout
      le monde, de l adolescent au retraite. */
-  window.flBesoinSommeil=function(){try{
+  window.flBesoinSommeil=function(){try{ var K=arguments[0];   /* 7 déc. 2026 — K : l âge à ce jour-là ; un besoin choisi tient de 5 à 12 h, comme la feuille (AUDIT-TOUS-LES-CORPS-7-dec.md, 4 et 15) */
    /* LE PROFIL BRUT, PAS `getProfile`. Celui-ci impose `need:8` par defaut, si
       bien qu on ne pouvait pas distinguer un huit CHOISI d un huit IMPOSE : la
       recommandation par age n aurait jamais servi, y compris pour un adolescent
@@ -30790,9 +30786,9 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
       l utilisateur pourra le dire lui-meme. `needChoisi` fige la reponse des
       qu elle est connue, de sorte que quelqu un qui choisit 8 en connaissance de
       cause le garde. */
-   var choisi=(brut.needChoisi===true)||(brut.needChoisi==null&&n>=4&&n<=12&&n!==8);
-   if(choisi&&n>=4&&n<=12)return {h:n,src:'ton réglage',min:Math.round(n*60),choisi:true};
-   var a=flAge();
+   var choisi=(brut.needChoisi===true)||(brut.needChoisi==null&&n>=5&&n<=12&&n!==8);
+   if(choisi&&n>=5&&n<=12)return {h:n,src:'ton réglage',min:Math.round(n*60),choisi:true};
+   var a=flAge(K);
    /* Evolution STRICTEMENT ADDITIVE du contrat : `h` et `src` sont inchanges,
       donc aucun des 22 appelants existants ne bouge. `min` et `palier` sont
       ajoutes pour les nouveaux. */
@@ -31084,9 +31080,9 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
      banque, la litterature ne soutient pas l idee), et plafonnee a trois fois
      le besoin, au-dela le compteur cesse d etre actionnable.
 
-     LES SIESTES COMPTENT A 70 %. Une sieste ameliore la vigilance sans dissiper
-     autant de pression homeostatique qu un meme temps de sommeil nocturne. Le
-     coefficient est un choix assume, ecrit ici plutot que cache dans un total. */
+     LES SIESTES : LE MEME CREDIT PARTOUT (14 dec. 2026). Elles comptaient a 70 %
+     ici, 0 ailleurs, et sur la mauvaise nuit (celle du jour meme). C est le credit
+     prouve de la veille, `flSiesteCreditNuit`, comme le besoin et la serie. */
   window.flDetteSommeil=function(){try{
    /* v1194 — CHAQUE JOUR AVEC LE BESOIN QUI ETAIT LE SIEN. Un besoin qui
       change ne doit pas faire bondir la dette de plusieurs heures d un coup :
@@ -31100,11 +31096,11 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
     if(!so||so.sleepMin==null){manquantes++;continue;}
     var dormi=so.sleepMin;
     try{
-     var ss=DB.get('sessions_'+k,[])||[];
-     for(var q=0;q<ss.length;q++){
-      var x=ss[q]; if(!x||x.type!=='nap')continue;
-      dormi+=Math.round((x.sleepMin!=null?x.sleepMin:(+x.dur||0))*0.70);
-     }
+     dormi+=((typeof flSiesteCreditNuit==='function')?(+flSiesteCreditNuit(k)||0):0)+((typeof flSiesteDetteAvant==='function')?(+flSiesteDetteAvant(k)||0):0);
+     /* la nuit rangee a k recoit les siestes de k-1, prouvees par le pouls */
+     /* (flint-sommeil.js) ; une sieste sans preuve n efface aucune dette. */
+     /* Banc : tests/test-dettes-siestes.js. */
+     /* (une sieste d avant le 14 dec. garde ses 70 % le jour meme : flSiesteDetteAvant.) */
     }catch(e){}
     d=0.85*d+(flBesoinJour(k).min-dormi);
     if(d<0)d=0;
@@ -31822,10 +31818,10 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
    var o=null;
    try{
     var n=(typeof flBesoinNuitDuJour==='function')?flBesoinNuitDuJour(k):null;
-    if(n&&n.min>0)o={min:n.min,src:n.src,base:n.base,dette:n.dette,effort:n.effort,gen:3};
+    if(n&&n.min>0)o={min:n.min,src:n.src,base:n.base,dette:n.dette,effort:n.effort,sieste:(n.siesteAncien?0:(n.sieste||0)),gen:3};
    }catch(e){}
    if(!o){var b=flBesoinJour(k); o={min:b.min,src:b.src,gen:3};}
-   if(k!==tk()){try{DB.set(cle,o);}catch(e){}}
+   if(k!==tk()&&!(n&&n.siesteAttente)){try{DB.set(cle,o);}catch(e){}}   /* 14 déc. 2026 — jamais gelé pendant qu'une sieste attend son pouls */
    return o;
   }catch(e){try{return flBesoinJour(K);}catch(e2){return {min:480,src:'valeur par défaut'};}}};
 
@@ -31892,7 +31888,7 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
      qualité porte sa part (additive) au lieu de moduler. L'étude complète est
      en tête du fichier ; le rejeu : `outils/calibration-sommeil.js`. */
 
-  window.flBesoinNuitDuJour=function(K){try{
+  window.flBesoinNuitDuJour=function(K){var sansSieste=arguments[1];try{   /* 14 déc. 2026 — 2e argument : `true` = sans aucun crédit de sieste (l'ancre de la récup) */
    var k=K||tk();
    var b=(typeof flBesoinSommeilPerso==='function')?flBesoinSommeilPerso():flBesoinSommeil();
    var base=(b.min!=null?b.min:Math.round(b.h*60));
@@ -31904,10 +31900,10 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
     dd.setDate(dd.getDate()-i);
     var kk=dd.getFullYear()+'-'+(dd.getMonth()+1)+'-'+dd.getDate();
     var so=(typeof sensorOf==='function')?sensorOf(kk):null;
-    d*=0.85; if(so&&so.sleepMin!=null){d=Math.max(0,d+base-so.sleepMin);n++;}
+    d*=0.85; if(so&&so.sleepMin!=null){var _cs=0;if(!sansSieste){try{_cs=(typeof flSiesteCreditNuit==='function')?(+flSiesteCreditNuit(kk)||0):0;}catch(e){}} d=Math.max(0,d+base-so.sleepMin-_cs);n++;} /* 14 déc. 2026 — la sieste prouvée rembourse la dette comme la nuit (WHOOP : dette contre le besoin réduit) */
    }
    /* Sans historique, on rend la base et on le dit : pas de besoin invente. */
-   if(n<3)return {min:base,base:base,dette:0,effort:0,src:b.src,nuits:n};
+   if(n<3)return (function(){var _s3=0,_c3=null;try{if(!sansSieste&&typeof flSiestesCreditJour==='function'){var _p3=String(k).split('-'),_d3=new Date(+_p3[0],(+_p3[1])-1,(+_p3[2])-1);_c3=flSiestesCreditJour(_d3.getFullYear()+'-'+(_d3.getMonth()+1)+'-'+_d3.getDate());if(_c3&&_c3.credit>0&&!_c3.ancien)_s3=Math.max(0,base-Math.max(240,base-90,base-_c3.credit));}}catch(e){} return {min:base-_s3,base:base,dette:0,effort:0,sieste:_s3,siesteCredit:(_c3?_c3.credit:0),siesteAttente:!!(_c3&&_c3.attente),src:b.src,nuits:n};})();
    /* ═══ HISTORIQUE — LA FORMULE D'AVANT LE 26 NOV. 2026, CE QU'ELLE MESURAIT ═══
 
       MESURÉ LE 2 SEPTEMBRE sur les 28 dernières nuits de la base rapatriée :
@@ -31998,19 +31994,19 @@ window.flDansFenetre=function(m,d,f){ return m>=d && m<f; };
    _dv.setDate(_dv.getDate()-1);
    var _kv=_dv.getFullYear()+'-'+(_dv.getMonth()+1)+'-'+_dv.getDate();
    var st=0; try{st=(typeof loadStrain==='function')?loadStrain(_kv):0;}catch(e){}
-   var effort=Math.max(0,Math.min(25,Math.round(((+st||0)-10)*2.5))); var sieste=(typeof flSommeilSiesteVeille==='function')?flSommeilSiesteVeille(_kv):0; /* 7 sept. 2026 — la sieste de la veille (K−1, comme l'effort) crédite la nuit minute pour minute, jamais la dette : règle publique WHOOP, flint-sommeil.js, tests/test-credit-sieste.js */
-   var min=Math.max(base,Math.min(base+60,base+dette+effort)); if(sieste>0)min=Math.max(240,min-sieste); /* plancher 4 h */
+   var effort=Math.max(0,Math.min(25,Math.round(((+st||0)-10)*2.5))); var _cj=(!sansSieste&&typeof flSiestesCreditJour==='function')?flSiestesCreditJour(_kv):null; var sieste=_cj?(+_cj.credit||0):0, siesteCredit=sieste, siesteAttente=!!(_cj&&_cj.attente), siesteAncien=!!(_cj&&_cj.ancien); /* 14 déc. 2026 — le CRÉDIT PROUVÉ (flSiestesCreditJour, 135 max), plus la durée brute ; « en attente » tant que le pouls n'est pas là. 7 sept. 2026 — la sieste de la veille (K−1, comme l'effort) crédite la nuit minute pour minute, jamais la dette : règle publique WHOOP, flint-sommeil.js, tests/test-credit-sieste.js */
+   var min=Math.max(base,Math.min(base+60,base+dette+effort)), _min0=min; if(sieste>0)min=siesteAncien?Math.max(240,min-sieste):Math.min(_min0,Math.max(240,base-90,min-sieste)); sieste=_min0-min; /* plancher 4 h et base − 90 ; `sieste` = ce que la nuit perd VRAIMENT, jamais plus que le besoin sans elle (14 déc. 2026) */
    /* v2137 — LA PHRASE DISAIT CE QUE LE CALCUL NE FAIT PLUS. « ajusté à ta
       dette et à ta charge » promettait deux termes vivants ; la dette est au
       plafond 28 nuits sur 28 (voir le pavé plus haut), donc seule la charge
       bouge. `detteBrute` et `plafonne` sortent avec le reste : un écran, un
       banc ou un rejeu peuvent enfin VOIR la saturation au lieu de la déduire. */
    var _sature=(Math.round(d*0.2)>45);
-   return {min:min,base:base,dette:dette,effort:effort,sieste:sieste,nuits:n,
+   return {min:min,base:base,dette:dette,effort:effort,sieste:sieste,siesteCredit:siesteCredit,siesteAttente:siesteAttente,siesteAncien:siesteAncien,nuits:n,
            detteBrute:Math.round(d*0.2),plafonne:_sature,dettePleine:Math.round(d),
            src:(_sature?'ajusté à ta charge — rattrapage au maximum (45 min)'
                        :'ajusté à ta dette et à ta charge')+(sieste>0?' — sieste de la veille déduite ('+sieste+' min)':'')};
-  }catch(e){return {min:480,base:480,dette:0,effort:0,src:'valeur par défaut'};}};
+  }catch(e){return {min:480,base:480,dette:0,effort:0,src:'valeur par défaut'};}};   /* 14 déc. 2026 — la nuit de ce soir et son besoin, déjà là au démarrage à froid : flint-sommeil.js (même règle) les remplace à l'injection */ window.flNuitCeSoir=window.flNuitCeSoir||function(m){try{var d=new Date(m||Date.now()),k0=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();if(d.getHours()<5){var so=(typeof sensorOf==='function')?sensorOf(k0):null;if(!so||so.sleepMin==null)return k0;}var d1=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return d1.getFullYear()+'-'+(d1.getMonth()+1)+'-'+d1.getDate();}catch(e){return null;}}; window.flBesoinCeSoir=window.flBesoinCeSoir||function(m){try{var k=flNuitCeSoir(m);if(!k)return null;var b=flBesoinNuitDuJour(k);if(b)b.cle=k;return b;}catch(e){return null;}};
 
   /* ═══ v1243 — LA PREUVE QUE LE REGLAGE A CHANGE QUELQUE CHOSE ═══
      On vient de restreindre la mesure de variabilite a 22 h - 10 h parce
@@ -32693,9 +32689,9 @@ window.flKcalActivite=function(k,s,debut,fin){try{if(typeof flSansBracelet==='fu
      de la meme serie decrochee), ni la derivation plus bas — on LAISSE TOMBER
      jusqu au forfait du bas, duree x intensite. Le juge `_inco` (hisse) et
      son dossier — la course du 30 aout : flint-vraisemblance.js. */
-  if(!_inco())return Math.round(s.kcal);
+  if(!_inco())return _plc(Math.round(s.kcal));
  }
- function _inco(){return typeof window.flKcalFcIncoherente==='function'&&window.flKcalFcIncoherente(k,s,debut,fin);}
+ function _inco(){return typeof window.flKcalFcIncoherente==='function'&&window.flKcalFcIncoherente(k,s,debut,fin);} function _plc(x){return typeof window.flPlafondCalme==='function'?window.flPlafondCalme(k,s,debut,fin,x):x;}   /* 12 déc. 2026 — Pilates, yoga, étirements : plafond, flint-vraisemblance.js */
  var sm=(debut!=null)?debut:(s&&s.startMin);
  if(sm==null&&s&&s.start){var _p=(''+s.start).split(':');sm=(+_p[0])*60+(+_p[1]);}
  var du=(fin!=null&&sm!=null)?(fin-sm):(+((s&&s.dur))||0);
@@ -32710,7 +32706,7 @@ window.flKcalActivite=function(k,s,debut,fin){try{if(typeof flSansBracelet==='fu
    if(window._flKcMemo[cle]!==null)return window._flKcMemo[cle];
   }else{
    var _m=null; try{_m=flMetriquesCanoniques(k,sm,sm+du,(s&&s.pauses));}catch(e){}   /* 14 sept. 2026 — la séance porte ses arrêts : on les passe plutôt que de facturer le repos. */
-   var _v=(_m&&_m.kcal!=null)?Math.round(_m.kcal):null;
+   var _v=(_m&&_m.kcal!=null)?_plc(Math.round(_m.kcal)):null;
    if(fige)window._flKcMemo[cle]=_v;
    if(_v!=null)return _v;
   }
@@ -34259,7 +34255,7 @@ window.flDeriverMetriques=function(k,liste){
      Keytel et le metabolisme ne sont pas calculables, et on rend le podometre
      seul en le disant (`complet:false`, `manque`). */
 
-  window.flKeytel=function(fc){try{
+  window.flKeytel=function(fc){try{ var K=arguments[1], co=arguments[2];   /* 7 déc. 2026 — K : le corps de CE jour-là (poids, âge) ; `co` = {kg, a} déjà lus, pour la boucle des points de flCaloriesDetail */
    var p=(typeof getProfile==='function'?getProfile():null)||{};
    /* v1726 — LE MÊME POIDS QUE LE MÉTABOLISME, SINON DEUX DÉFINITIONS.
       Keytel lisait `p.weight` quand `flMetaBase` lit `flPoidsCorps()`, qui sait
@@ -34267,9 +34263,10 @@ window.flDeriverMetriques=function(k,liste){
       jamais saisi au profil, rendait donc `null` ici — zéro calorie cardiaque,
       en silence — pendant que le métabolisme, lui, se calculait. La règle de la
       v1225 dit « un seul endroit où l'on lit le poids » : elle vaut aussi ici. */
-   var a=flAge(), kg=(typeof flPoidsCorps==='function'?flPoidsCorps():+p.weight)||0;
+   var a=co?co.a:flAge(K), kg=(co?co.kg:(typeof flPoidsCorps==='function'?flPoidsCorps(K):+p.weight))||0;
    if(!(fc>0&&a>0&&kg>0))return null;
-   var _g=String(p.gender||'').toLowerCase().charAt(0), _kjF=-20.4022+0.4472*fc-0.1263*kg+0.074*a, _kjH=-55.0969+0.6309*fc+0.1988*kg+0.2017*a;   /* kJ/min chez Keytel, d ou /4,184 pour des kcal. '' = sexe non declare : la MOYENNE des deux equations, jamais l hypothese homme. */
+   var _h=+p.height, _kgF=(_h>=120&&_h<=230)?Math.min(kg,25*Math.pow(_h/100,2)):kg;   /* 7 déc. 2026 — L ÉQUATION FÉMININE PÈSE LE POIDS EN NÉGATIF (−0,1263) : extrapolée à 200 kg, l effort à 120 bpm tombait à 0,3 kcal/min net. Le poids qu on lui injecte est borné au poids de référence d IMC 25 (le `poidsRef` des protéines). L équation masculine, à coefficient positif, garde le poids réel : le témoin (homme 76 kg) ne bouge pas (AUDIT-TOUS-LES-CORPS-7-dec.md, 9) */
+   var _g=String(p.gender||'').toLowerCase().charAt(0), _kjF=-20.4022+0.4472*fc-0.1263*_kgF+0.074*a, _kjH=-55.0969+0.6309*fc+0.1988*kg+0.2017*a;   /* kJ/min chez Keytel, d ou /4,184 pour des kcal. '' = sexe non declare : la MOYENNE des deux equations, jamais l hypothese homme. */
    var kj=(_g==='f')?_kjF:((_g==='h')?_kjH:(_kjF+_kjH)/2);
    return kj/4.184;
   }catch(e){return null;}};
@@ -34308,9 +34305,8 @@ window.flDeriverMetriques=function(k,liste){
      `test-collision-noms.js` refuse desormais qu un nom global soit defini dans
      deux blocs. */
   window.flPoidsCorps=function(){try{
-   var p=(typeof getProfile==='function'?getProfile():null)||{};
-   var w=+p.weight||0;
-   if(w>=30&&w<=250)return w;
+   if(typeof flPoidsAu==='function')return flPoidsAu(arguments[0])||0; var p=(typeof getProfile==='function'?getProfile():null)||{};   /* 7 déc. 2026 — LA PESÉE LA PLUS RÉCENTE ≤ K, le poids du profil compris à sa date (flint-nutrition.js, « LE CORPS DANS LE TEMPS ») ; ci-dessous, l ancienne lecture, en repli */
+   var w=+p.weight||0; if(w>=30&&w<=250)return w;
    /* La derniere pesee connue, celle de l ecran « Tes mesures ». Les cles du bodylog sont des JOURS, et l ordre ALPHABETIQUE les ment
       du 1er octobre au 31 decembre — `2026-10-1` y passe avant `2026-9-20`, et le poids se figeait sur une pesee de septembre : 80 kg au lieu de 72, metabolisme +80 kcal/jour (v2492). On trie par DATE. */
    var bl=DB.get('bodylog',{})||{}, ks=flJoursTries(bl);
@@ -34319,8 +34315,8 @@ window.flDeriverMetriques=function(k,liste){
   }catch(e){return 0;}};
 
   window.flMetaBase=function(){try{
-   var p=(typeof getProfile==='function'?getProfile():null)||{};
-   var a=flAge(), kg=flPoidsCorps()||0, cm=+p.height||0;
+   var K=arguments[0], p=(typeof getProfile==='function'?getProfile():null)||{};
+   var a=flAge(K), kg=flPoidsCorps(K)||0, cm=(+p.height>=120&&+p.height<=230)?+p.height:0;   /* 7 déc. 2026 — le corps du jour K ; une taille hors 120-230 cm (des mètres, des pouces) n est pas une taille ; et jamais moins de 800 kcal (AUDIT-TOUS-LES-CORPS-7-dec.md, 4, 12 et 14) */
 
    /* KATCH-McARDLE D ABORD, QUAND LA COMPOSITION EST CONNUE.
       Mifflin-St Jeor devine la part de muscle a partir du poids, de la taille et
@@ -34330,8 +34326,8 @@ window.flDeriverMetriques=function(k,liste){
       Une seule mesure de masse grasse, celle que donnent les balances a
       impedance des salles de sport, suffit a rendre toutes les calories de
       l app plus justes. */
-   var lean=flMasseMaigre();
-   if(lean>0)return Math.round(370+21.6*lean);
+   var lean=flMasseMaigre(false,K);
+   if(lean>0)return Math.max(800,Math.round(370+21.6*lean));
 
    /* v1223 — L AGE NE BLOQUE PLUS TOUT.
       Il pese -5 kcal par annee : entre vingt et quarante ans, cent kilocalories
@@ -34346,7 +34342,7 @@ window.flDeriverMetriques=function(k,liste){
    if(!(kg>0&&cm>0))return null;
    var age=(a>0)?a:30;
    var _g=String(p.gender||'').toLowerCase().charAt(0);   /* '' = sexe NON DECLARE (« autre » a l onboarding met le champ a vide) : le MILIEU des deux constantes, comme bmrDay et comme l apercu de l onboarding. `||'h'` faisait basculer '' sur homme : +5 au lieu de -78, soit 83 kcal/j de trop dans la reference, le plan et le budget Nutrition. Meme defaut que la v2513 a l autre porte, une porte avait ete oubliee. */
-   return Math.round(10*kg+6.25*cm-5*age+((_g==='f')?-161:((_g==='h')?5:-78)));
+   return Math.max(800,Math.round(10*kg+6.25*cm-5*age+((_g==='f')?-161:((_g==='h')?5:-78))));
   }catch(e){return null;}};
 
   /* La masse maigre du dernier releve connu, en kilos. Meme regle que le poids :
@@ -34355,10 +34351,10 @@ window.flDeriverMetriques=function(k,liste){
      au dela on ne sait plus.
      14 sept. 2026 — UN `lean` RANGE NE BAT PLUS LES DEUX NOMBRES QUI LE PRODUISENT. Il rendait celui de la veille (68,0, calcule sur 85 kg) apres une correction de poids a 80 : Katch 1 839 kcal au lieu de 1 752. On croise desormais la DERNIERE composition connue avec la DERNIERE pesee, et le cache n est plus qu un repli. LA FENETRE SE PARCOURT EN ENTIER AVANT DE CONCLURE : une premiere ecriture sortait des la premiere entree portant un bf et rendait ZERO quand celle-la n avait ni poids ni lean, alors qu une entree plus ANCIENNE portait le poids qu il fallait (rejoue : 0 et Mifflin 1 569, au lieu de 68,0 et Katch 1 839). Elle regardait vers l avant, jamais vers l arriere. `det` rend {kg, src} — src 'bf' quand les deux nombres produisent le chiffre, 'lean' quand on retombe sur le cache ; seul `flRangerLean` ci-dessous le demande, pour ne RANGER que le derive. ⚠️ CHOIX DE MODELE non mesure, reserve comprise : tests/test-mesures-corps.js. */
   window.flMasseMaigre=function(det){try{
-   var j=DB.get('bodylog',{})||{}, kg=0, bf=0, ln=0;
-   for(var i=0;i<60;i++){var e=j[tk(-i)]; if(!e)continue;
-    if(!(kg>0)&&+e.weight>0)kg=+e.weight; if(!(bf>0)&&+e.bf>0)bf=+e.bf; if(!(ln>0)&&+e.lean>0)ln=+e.lean;}   /* la pesee et la composition les plus RECENTES ; le cache, en repli seulement */
-   var derive=(bf>0&&kg>0), v=derive?Math.round(kg*(1-bf/100)*10)/10:(ln>0?+ln:0);
+   var K=arguments[1], j=DB.get('bodylog',{})||{}, kg=0, bf=0, ln=0, _kq=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(K==null?'':K));   /* 7 déc. 2026 — la fenêtre part du jour K (un jour passé garde sa composition), et un poids hors 30-250 kg ou une masse maigre hors 20-150 kg ne comptent pas : 350 kg tapés donnaient 6 418 kcal (AUDIT-TOUS-LES-CORPS-7-dec.md, 4 et 6) */
+   for(var i=0;i<60;i++){var _d=_kq?new Date(+_kq[1],+_kq[2]-1,+_kq[3]-i):null, e=j[_d?(_d.getFullYear()+'-'+(_d.getMonth()+1)+'-'+_d.getDate()):tk(-i)]; if(!e)continue;
+    if(!(kg>0)&&+e.weight>=30&&+e.weight<=250)kg=+e.weight; if(!(bf>0)&&+e.bf>0)bf=+e.bf; if(!(ln>0)&&+e.lean>=20&&+e.lean<=150)ln=+e.lean;}   /* la pesee et la composition les plus RECENTES ; le cache, en repli seulement */
+   var derive=(bf>0&&kg>0), v=derive?Math.round(kg*(1-bf/100)*10)/10:(ln>0?+ln:0); if(!(v>=20&&v<=150)){v=0;derive=false;ln=0;}
    return det?{kg:v,src:derive?'bf':(ln>0?'lean':null)}:v;
   }catch(e){return det?{kg:0,src:null}:0;}};
   /* LA MEME MAIN RANGE LE `lean` DERRIERE LES SIX PORTES (14 sept. 2026). `lean` n est pas une mesure, c est un cache de `poids x (1 - bf/100)`, et TROIS ecrans le lisent TEL QUEL sans passer par `flMasseMaigre` : la courbe « Masse corporelle maigre » (flint-tendances.js:129), la tuile du tableau de bord (5615) et `mdGet('leanmass')` (19587). Corriger la seule LECTURE fabriquait donc la divergence inverse — Profil 64,0, dernier point trace 68,0, mesure. Les trois portes d ecriture (`saveMeasure`, `flProfilSet`, `flSaisirMesures`) rangent maintenant ce que la lecture vient de rendre. ON NE RANGE QUE CE QUI EST DERIVE D UNE MASSE GRASSE (src 'bf'), jamais un cache recopie : un vieux `lean` se propagerait de jour en jour et finirait par ressembler a une mesure. Rien n est ecrit si le chiffre ne bouge pas. */
@@ -34381,9 +34377,9 @@ window.flDeriverMetriques=function(k,liste){
    /* LE PROFIL FAIT PARTIE DE LA SIGNATURE. Sans lui, corriger son poids ou sa
       date de naissance laissait le cache rendre l ancien calcul : le defaut a
       ete vu au banc, ou le profil vide d age rendait encore `complet:true`. */
-   var _p=(typeof getProfile==='function'?getProfile():null)||{};
+   var _p=(typeof getProfile==='function'?getProfile():null)||{}, _co={kg:(+flPoidsCorps(k)||0),a:flAge(k)};   /* 7 déc. 2026 — LE CORPS DE CE JOUR-LÀ, lu une fois : la signature porte le poids du jour K, pas celui d aujourd hui — une pesée n invalide plus que les jours qui la suivent (AUDIT-TOUS-LES-CORPS-7-dec.md, 4) */
    var sig=k+'|'+nHr+'|'+((det&&det.length)||0)+'|'+(w.kcal==null?'x':w.kcal)
-          +'|'+(_p.weight||0)+'/'+(_p.height||0)+'/'+(_p.birth||_p.age||0)+'/'+(_p.gender||'')+'/'+(_p.hrMax||0);
+          +'|'+(_co.kg||0)+'/'+(_p.height||0)+'/'+(_p.birth||_p.age||0)+'/'+(_p.gender||'')+'/'+(_p.hrMax||0);
    /* LES SEANCES ENTRENT DANS LA SIGNATURE depuis D0 : elles alimentent
       desormais `effort`, donc en ajouter une doit invalider le cache. On n y
       met PAS les repas : cette fonction ne les lit pas (le fil des repas est
@@ -34395,7 +34391,7 @@ window.flDeriverMetriques=function(k,liste){
 
    if(_depMin!=null)sig+='|b'+_depMin; if(_flCalCache[sig])return _flCalCache[sig];
 
-   var fm=flFcMax(), bmr=flMetaBase();
+   var fm=flFcMax(k), bmr=flMetaBase(k);
    var pts=(typeof flPtsEveil==='function')?(flPtsEveil(k)||[]):[]; if(_depMin!=null)pts=pts.filter(function(x){return x&&+x[0]>=_depMin;});
    var complet=!!(fm&&bmr&&pts.length);
    /* `enZone` est desormais TOUJOURS un objet : la passe des seances peut y
@@ -34526,7 +34522,7 @@ window.flDeriverMetriques=function(k,liste){
     for(var i=0;i<pts.length;i++){
      var m=pts[i][0], v=pts[i][1];
      var dt=(prev==null)?1:Math.min(cad,Math.max(1,m-prev)); prev=m;
-     var km=flKeytel(v); if(km==null)continue;
+     var km=flKeytel(v,k,_co); if(km==null)continue;
      var net=km-bmin; if(net<=0)continue;
      var _part=(v>=seuil)?1:((v<=_bas||seuil<=_bas)?0:(v-_bas)/(seuil-_bas));
      _part=_part*_part*_part; /* rampe CUBIQUE — recalage WHOOP du 29 aout, pave ci-dessus */
@@ -34566,7 +34562,7 @@ window.flDeriverMetriques=function(k,liste){
     if(!smp)continue;                       /* sans heure, on ne sait pas ou la poser */
     var sdeb=(+smp[1])*60+(+smp[2]);
     var svu=0; for(var q3=sdeb;q3<sdeb+sdur;q3++)if(couvert[((q3%1440)+1440)%1440])svu++;
-    if(svu/sdur>=0.25){if(typeof window.flPlancherMuscuJour==='function')effort+=window.flPlancherMuscuJour(sx,sdeb,sdur,couvert,enZone,cardioMin,bmr,_ajout,k);continue;}             /* la montre etait la : elle tranche — 28 oct. 2026 : une muscu declaree a son plancher (flint-vraisemblance.js) */
+    if(svu/sdur>=0.25){if(typeof window.flPlancherMuscuJour==='function')effort+=window.flPlancherMuscuJour(sx,sdeb,sdur,couvert,enZone,cardioMin,bmr,_ajout,k);if(typeof window.flRabotCalmeJour==='function')effort-=window.flRabotCalmeJour(sx,sdeb,sdur,cardioMin,bmr,seaux);continue;}             /* la montre etait la : elle tranche — 28 oct. 2026 : une muscu declaree a son plancher (flint-vraisemblance.js) */
     /* ═══ v1998 — « ELLE N A RIEN VU » N EST PAS « ELLE N ETAIT PAS LA » ═════
 
        LE DEFAUT, MESURE. Le 17 aout, une « Activite » detectee automatiquement
@@ -34597,7 +34593,7 @@ window.flDeriverMetriques=function(k,liste){
     for(var _qa=sdeb-30;_qa<sdeb;_qa++)if(couvert[((_qa%1440)+1440)%1440])_av++;
     for(var _qb=sdeb+sdur;_qb<sdeb+sdur+30;_qb++)if(couvert[((_qb%1440)+1440)%1440])_ap++;
     if(_av>=15||_ap>=15)continue;           /* portee autour : elle etait au poignet */
-    var snet=sdur*((KCAL_PER_MIN[sx.int||2]||8)*(((typeof flPoidsCorps==='function'&&+flPoidsCorps())||70)/70)-_bmin2);   /* 28 sept. 2026 — le forfait est celui d un corps de 70 kg : il suit le poids, comme tout MET (le natif le fait déjà) — 160 kg recevait MOINS que 45 kg (E9) */
+    var snet=sdur*((KCAL_PER_MIN[sx.int||2]||8)*((_co.kg||70)/70)-_bmin2);   /* 28 sept. 2026 — le forfait est celui d un corps de 70 kg : il suit le poids, comme tout MET (le natif le fait déjà) — 160 kg recevait MOINS que 45 kg (E9) */
     if(snet<=0)continue;
     effort+=snet;
     seances.push({nom:(sx.name||'Séance'),dur:sdur});
@@ -34690,7 +34686,7 @@ window.flDeriverMetriques=function(k,liste){
      /* rendement du bracelet, sinon la valeur relevee chez Felix */
      var totPas=0,totKc=0;
      if(det&&det.length)det.forEach(function(c){totPas+=(+c[1]||0);totKc+=(+c[2]||0);});
-     var parPas=(totPas>200&&totKc>0)?(totKc/totPas):0.0328*(((typeof flPoidsCorps==='function'&&+flPoidsCorps())||82)/82);   /* 28 sept. 2026 — le repli est le rendement de Félix (82 kg) : il suit le poids, comme la dépense de la marche (AUDIT-NOUVEAUX-PROFILS) */
+     var parPas=(totPas>200&&totKc>0)?(totKc/totPas):0.0328*((_co.kg||82)/82);   /* 28 sept. 2026 — le repli est le rendement de Félix (82 kg) : il suit le poids, comme la dépense de la marche (AUDIT-NOUVEAUX-PROFILS) */
      /* ═══ 29 AOUT (bis) — LES PAQUETS ETALES NE SONT PAS DES PAS DE POCHE ═══
         Le 24 et le 25 aout, Sante annoncait 17 800 et 22 700 pas quand le
         bracelet en comptait 9 400 et 9 800 : une valeur FRACTIONNAIRE identique
@@ -34784,7 +34780,7 @@ window.flDeriverMetriques=function(k,liste){
    }
    try{var _d0=_cy?_cy.deb:flMinuitMsDe(k);
        var _d1=_cy?_cy.fin:(flMinuitMsDe(k)+Math.round(_part*1440)*60000);
-       var _pre=0; if(_depMin!=null&&_dep>_d0){var _dc=Math.min(_dep,_d1);_pre=Math.max(0,Math.round((_dc-_d0)/60000));_d0=_dc;} var _np=((_d1>_d0)&&typeof flMinutesNonPortees==='function')?flMinutesNonPortees(_d0,_d1):0; _np+=_pre;   /* 9 déc. 2026 — avant le bracelet, le métabolisme n'est pas encore à nous : ces minutes sortent du prorata comme une plage non portée */
+       var _pre=0; if(_depMin!=null&&_dep>_d0){var _dc=Math.min(_dep,_d1);_pre=Math.max(0,Math.round((_dc-_d0)/60000));_d0=_dc;} var _np=((_d1>_d0)&&k!==tk()&&typeof flMinutesNonPortees==='function')?flMinutesNonPortees(_d0,_d1):0; _np+=_pre;   /* 9 déc. 2026 — avant le bracelet, le métabolisme n'est pas encore à nous : ces minutes sortent du prorata comme une plage non portée */   /* 14 déc. 2026 — LE TIROIR NE SE JUGE QU'UNE FOIS LA JOURNÉE CLOSE. Félix, 19 h 51 : « je suis à 730 ». Le jour en cours, un trou de pouls n'est pas une preuve : la mémoire du bracelet arrive en retard (3 h 32 chez lui le 10 déc.) et le direct peut refermer le trou avant elle. Au seuil de 4 h, c'était une falaise : −314 kcal pour 15 min de retard de plus. Un jour passé garde la règle v2058 ; les minutes d'avant le bracelet restent retirées. Banc : tests/test-calories-retard-synchro.js */
        if(_np>0){var _bf0=_baseFrac;_baseFrac=Math.max(0,_baseFrac-_np/1440);var _npKc=(bmr!=null)?Math.round(bmr*(_bf0-_baseFrac)):0;}}catch(e){}
    var baseVecue=(bmr!=null)?Math.round(bmr*_baseFrac):null;  /* v2058 — LE METABOLISME NE SE DEPENSE PAS DANS UN TIROIR : une plage d au moins quatre heures sans une seule mesure sort du prorata, desormais sur la fenetre retenue ci-dessus ; le seuil et sa calibration vivent dans `flint-porte.js`, les trous courts restent comptes. */
 
@@ -35550,7 +35546,7 @@ window.flDeriverMetriques=function(k,liste){
    var auj=(off||0)===0;
    if(!w||((!w.hrvMontre||!w.hrvMontre.length)&&!(w.rrH&&w.rrH.length)&&!w.stressFlint)){
     vide.raison=auj
-     ? 'le bracelet n\'a rien mesuré depuis minuit — la courbe revient après environ une heure de port'
+     ? 'le bracelet n\'a rien mesuré depuis minuit — la courbe apparaît après environ une heure de port'
      : 'le bracelet n\'a rien mesuré ce jour-là'; return _pe(vide);}
 
    var _c=flStressCourbe(off||0);
@@ -35566,9 +35562,9 @@ window.flDeriverMetriques=function(k,liste){
        échouent au second. Le compte contredisait alors sa propre phrase, et
        envoyait chercher au mauvais endroit. */
     vide.raison=(_c.mesures<12)
-     ? (auj ? 'la courbe revient après environ une heure de port — '+_c.mesures+'/12 mesures depuis minuit'
+     ? (auj ? 'la courbe apparaît après environ une heure de port — '+_c.mesures+'/12 mesures depuis minuit'
             : 'trop peu de mesures ce jour-là — '+_c.mesures+'/12')
-     : (auj ? 'la courbe revient quand le bracelet aura couvert trente minutes — '+mesurees+'/30 depuis minuit'
+     : (auj ? 'la courbe apparaît quand le bracelet aura couvert trente minutes — '+mesurees+'/30 depuis minuit'
             : 'trop peu de minutes couvertes ce jour-là — '+mesurees+'/30');
     return _pe(vide);}
 
@@ -35775,10 +35771,10 @@ window.flDeriverMetriques=function(k,liste){
      que rangee, sinon une faute de frappe fausserait tout en silence. */
   window.flSaisirMesures=function(o){try{
    o=o||{}; var faits=[];
-   var w=+o.poids, bf=+o.masseGrasse;
-   if(w>20&&w<400||bf>2&&bf<70){
+   var w=+o.poids, bf=+o.masseGrasse, _wOk=(w>=30&&w<=250), _rp=(_wOk&&typeof flPoidsPeser==='function')?flPoidsPeser(w,null,{source:'saisie'}):null; if(_rp===true)faits.push('poids'); else if(_rp==='a-confirmer')faits.push('poids à confirmer');   /* 7 déc. 2026 — bornée à 30-250 kg comme toute pesée, et par la même porte : le profil suit la plus récente, un saut attend (AUDIT-TOUS-LES-CORPS-7-dec.md, 2, 5, 6) */
+   if(_wOk&&_rp==null||bf>2&&bf<70){
     var j=DB.get('bodylog',{})||{}, k=tk(), r=j[k]||{};
-    if(w>20&&w<400){r.weight=Math.round(w*10)/10;faits.push('poids');}
+    if(_wOk&&_rp==null){r.weight=Math.round(w*10)/10;faits.push('poids');}
     if(bf>2&&bf<70){r.bf=Math.round(bf*10)/10;faits.push('masse grasse');}
     var pw=r.weight||(+((getProfile()||{}).weight)||0);
     if(r.bf>0&&pw>0)r.lean=Math.round(pw*(1-r.bf/100)*10)/10;
@@ -35795,8 +35791,8 @@ window.flDeriverMetriques=function(k,liste){
       il n existe pas de `setProfile` dans cette base, et s y fier aurait laissé
       la fréquence maximale saisie disparaître en silence. */
    if(chg)DB.set('profile',p);
-   /* Le metabolisme et les zones changent : le cache des calories doit tomber. */
-   try{if(typeof flCaloriesOublier==='function')flCaloriesOublier();}catch(e){}
+   /* Le metabolisme et les zones changent : le cache des calories doit tomber. Pas pour un poids seul : sa signature porte le poids DU JOUR, et l historique d avant la pesee reste juste (7 dec. 2026) */
+   try{if((chg||bf>2&&bf<70||_rp==null&&_wOk)&&typeof flCaloriesOublier==='function')flCaloriesOublier();}catch(e){}
    return {ok:faits.length>0, enregistre:faits};
   }catch(e){return {ok:false, enregistre:[]};}};
 

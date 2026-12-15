@@ -722,6 +722,7 @@ window.flSansBracelet=function(){try{
  if(m&&m.t===t)return m.v;
  var v=!flBaseAMesureBracelet();
  window._flSansBraceletMemo={t:t,v:v};
+ if(v&&!window._flSansVuNote){window._flSansVuNote=1;try{if(DB.get('flSansBraceletVu',null)==null)DB.set('flSansBraceletVu',Date.now());}catch(e){}}   /* 14 déc. 2026 — le compte a été vu sans bracelet : son lien sera l'instant où les données commencent (flBraceletDepuisNoter) */
  return v;
 }catch(e){return false;}};
 
@@ -762,6 +763,29 @@ window.flCaloriesSansBracelet=function(k){
    Le sommeil n'est pas concerné : une nuit, il n'y en a qu'avec le bracelet.
    Le banc : tests/test-depuis-bracelet.js. */
 var FL_DEPUIS_ANCIEN_J=3;
+/* ═══ 14 DÉC. 2026 — « J−3 » SE COMPTE DEPUIS LA NAISSANCE DE LA RÈGLE, PAS DEPUIS AUJOURD'HUI
+   Félix, au micro : « quand Pierre a connecté son bracelet, ça lui a mis des
+   calories, je pense qu'on tire les données de l'iPhone ». Pierre (compte du
+   9 déc., bracelet lié le 14 sur la 1.6) n'a PAS cette règle : la 1.6 (build
+   2063) et l'OTA v3144 sont d'avant elle. Le jour où la 1.6.1 arrive chez lui,
+   la règle cherche sa première mesure ; or ce jour-là sera presque sûrement à
+   J−3 ou plus, et il passait pour un « porteur installé » : ses journées
+   iPhone d'avant le bracelet gardaient leurs calories. Pareil pour chaque
+   compte lié sur la 1.6 en attendant la 1.6.1.
+   LA LIMITE EST DONC FIXE : 2,5 jours avant le 9 déc. 2026, jour où la règle
+   est née. Une mesure plus vieille : un vrai porteur d'avant elle (la
+   propriétaire, les testeurs d'octobre-novembre) — rien ne bouge. Plus
+   récente : un compte lié sur un moteur sans la règle — ses données
+   commencent à sa première mesure. Banc : tests/test-depuis-bracelet.js § 6. */
+var FL_DEPUIS_NEE='2026-12-9';
+/* ═══ 14 DÉC. 2026 — UN COMPTE VU SANS BRACELET : L'INSTANT EST LE LIEN, QUOI QUE LE BRACELET APPORTE
+   Un bracelet neuf a déjà une mémoire (activé ailleurs, porté avant d'être
+   lié) : si elle arrive avant que le moteur ait noté l'instant, la « première
+   mesure » remontait avant le lien — et une mesure de plus de 3 jours en
+   faisait un porteur installé, sans règle du tout. Quand CE téléphone a vu le
+   compte sans aucun bracelet (`flSansBracelet` vrai, `flSansBraceletVu`), le
+   bracelet est arrivé après : l'instant est celui où le moteur voit le lien.
+   Banc : tests/test-depuis-bracelet.js § 7. */
 window.flBraceletDepuis=function(){try{
  if(window._flDepuisMemo!==undefined)return window._flDepuisMemo;
  var v=DB.get('flBraceletDepuis',null);
@@ -772,6 +796,7 @@ window.flBraceletDepuis=function(){try{
    dès qu'une mesure tombe à J−3 ou avant : inutile de lire le reste. */
 function _depuisPremiereMesure(){
  var m0=flMinuitMsDe(tk(0)), limite=m0-(FL_DEPUIS_ANCIEN_J-0.5)*86400000, prem=null;
+ var nee=flMinuitMsDe(FL_DEPUIS_NEE); if(nee!=null&&isFinite(nee))limite=Math.min(limite,nee-(FL_DEPUIS_ANCIEN_J-0.5)*86400000);   /* 14 déc. 2026 — la limite part de la naissance de la règle (plus haut) */
  var garder=function(t){if(t!=null&&isFinite(t)&&(prem==null||t<prem))prem=t;};
  for(var i=0;i<localStorage.length;i++){
   var k=localStorage.key(i)||'';
@@ -803,6 +828,7 @@ window.flBraceletDepuisNoter=function(){try{
  try{if(localStorage.getItem('flintDemoData')==='1')return;}catch(e){}
  var p=_depuisPremiereMesure(), now=Date.now();
  var dep=(p==='ancien')?0:((typeof p==='number'&&p<now)?p:now);
+ if(DB.get('flSansBraceletVu',null)!=null)dep=now;   /* 14 déc. 2026 — ce téléphone a vu le compte sans bracelet : l'instant est le lien (plus haut) */
  DB.set('flBraceletDepuis',dep);
  window._flDepuisMemo=dep;
  if(dep>0){

@@ -290,7 +290,7 @@ function flSeancesKcal(K, s, d0, f0) {
   try {
     var pl = (typeof window.flKcalMuscuPlancher === 'function') ? window.flKcalMuscuPlancher(K, s, d0, f0) : null;
     if (pl != null && pl === v) origine = 'plancher';
-    else if (s.kcal != null && Math.round(s.kcal) === v) origine = 'mesure';
+    else if (s.kcal != null && ((typeof window.flPlafondCalme === 'function') ? window.flPlafondCalme(K, s, d0, f0, Math.round(s.kcal)) : Math.round(s.kcal)) === v) origine = 'mesure';
     else {
       var memo = window._flKcMemo || {}, cle = K + '|' + d0 + '|' + f0;
       if (memo[cle] != null && memo[cle] === v) origine = 'mesure';

@@ -1488,15 +1488,39 @@ window.flJournalAjust=function(off,zH){
 window.flSommeilPourRecup = function (K) {
   try {
     if (typeof flScoreSommeil !== 'function') return null;
-    var besoin;
+    var besoin, besoinSans = null;
     try {
       if (typeof flBesoinJourAjuste === 'function') {
         var ba = flBesoinJourAjuste(K);
         if (ba && ba.min > 0) besoin = ba.min;
+        if (ba && ba.min > 0 && ba.sieste > 0) besoinSans = ba.min + ba.sieste;
       }
     } catch (e) {}
     var r = flScoreSommeil(K, null, null, besoin, undefined);
     if (!r || r.score == null) return null;
+
+    /* ═══ 14 déc. 2026 — UNE SIESTE RAPPORTE AU PLUS DIX POINTS DE SOMMEIL ═══
+       La sieste de la veille baisse le besoin de cette nuit, donc monte sa
+       couverture et son score. Sans borne, une nuit de 5 h suivie de 3 h de
+       sieste gagnait une vingtaine de points de score : la sieste aide la
+       vigilance (Mollicone 2008), rien ne montre qu'elle répare comme une nuit
+       (Mesas 2023). On note donc aussi la nuit SANS le crédit de la veille, et
+       la sieste ne peut lui ajouter que dix points — environ sept de récup.
+       Jamais moins que sans la sieste : elle ne peut pas faire de mal.
+       `ba.sieste` n'existe que sur les besoins calculés depuis le 14 déc., et
+       vaut 0 pour une sieste d'avant (`flBesoinJourAjuste`) : un besoin gelé
+       ou une sieste d'avant reste noté comme il l'a été (le passé ne bouge pas).
+       Banc : tests/test-recup-sieste-borne.js. */
+    var scoreNuit = r.score, siesteBornee = false;
+    if (besoinSans != null) {
+      try {
+        var r0 = flScoreSommeil(K, null, null, besoinSans, undefined);
+        if (r0 && r0.score != null) {
+          var sb = Math.max(r0.score, Math.min(r.score, r0.score + 10));
+          siesteBornee = sb !== r.score; scoreNuit = sb;
+        }
+      } catch (e) {}
+    }
 
     /* ═══ v2189 — L'ANCRE ÉTAIT UN NOMBRE, ELLE DEVIENT LA SIENNE ═══════════
        CE QUI N'ALLAIT PAS, ET C'EST MESURÉ. La porte jugeait le sommeil contre
@@ -1547,6 +1571,38 @@ window.flSommeilPourRecup = function (K) {
       if (C.par[K] !== undefined) { anc = C.par[K].v; ancN = C.par[K].n; }
       else {
         var vs = [], i, q, kk;
+        /* 14 déc. 2026 — L'ANCRE SE MESURE SANS LES SIESTES. Une nuit dont le
+           besoin a baissé grâce à une sieste (la veille, ou par la dette des
+           quinze jours d'avant) a un score plus haut ; s'il entrait dans la
+           médiane, il ferait BAISSER la récup des jours sans sieste. Ces
+           nuits-là sont notées contre leur besoin sans aucun crédit de sieste
+           (`flBesoinNuitDuJour(kk, true)`). Aucune sieste en 46 jours : rien ne
+           change, pas une lecture de plus. Une sieste d'avant le 14 déc.
+           (`cj.ancien`) garde l'ancre d'avant : le passé ne bouge pas. */
+        var _nap = null, _cle = function (d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+        try {
+          if (typeof flSiestesCreditJour === 'function') {
+            var _pn = String(K).split('-');
+            for (var jn = 1; jn <= 46; jn++) {
+              var cj = flSiestesCreditJour(_cle(new Date(+_pn[0], (+_pn[1]) - 1, (+_pn[2]) - jn)));
+              if (cj && cj.credit > 0 && !cj.ancien) { _nap = _nap || {}; _nap[_cle(new Date(+_pn[0], (+_pn[1]) - 1, (+_pn[2]) - jn))] = 1; }
+            }
+          }
+        } catch (e) { _nap = null; }
+        /* La note « sans sieste » d'une nuit ne dépend que de cette nuit : gardée
+           une fois par nuit, sous le sceau du score (`_flScoreMemo`, mêmes
+           familles d'écritures). Sans elle, chaque jour jugé refaisait trente
+           besoins (≈ 12 000 au recalcul de 400 jours, contre ≈ 430 sans sieste). */
+        var _MA = null;
+        try {
+          if (_nap && typeof DB !== 'undefined' && DB && typeof DB.tampon === 'function') {
+            var _scA = DB.tampon('sensor_') + '|' + DB.tampon('watch_') + '|' + DB.tampon('sessions_')
+                     + '|' + DB.tampon('hrfine_') + '|' + DB.tampon('profile') + '|' + DB.tampon('zonesJour_')
+                     + '|' + DB.tampon('zonesBpm') + '|' + DB.tampon('zonesReglage');
+            _MA = window._flAncreSansSieste;
+            if (!_MA || _MA.__sceau !== _scA) { _MA = window._flAncreSansSieste = { __sceau: _scA }; }
+          }
+        } catch (e) { _MA = null; }
         /* Les nuits ANTÉRIEURES à celle qu'on juge : une nuit ne s'ancre pas
            sur elle-même. Le besoin est laissé au calcul de `flScoreSommeil` —
            l'ajuster nuit par nuit coûterait trente appels de plus pour un
@@ -1560,8 +1616,21 @@ window.flSommeilPourRecup = function (K) {
           var _d = new Date(+_p[0], (+_p[1]) - 1, +_p[2]);
           _d.setDate(_d.getDate() - i);
           kk = _d.getFullYear() + '-' + (_d.getMonth() + 1) + '-' + _d.getDate();
-          try { q = flScoreSommeil(kk, null, null, undefined, undefined);
-                if (q && q.score != null) vs.push(q.score); } catch (e) {}
+          var _sans = false;
+          if (_nap && typeof flBesoinNuitDuJour === 'function') {
+            for (var j2 = 1; j2 <= 15; j2++) {
+              if (_nap[_cle(new Date(+_p[0], (+_p[1]) - 1, (+_p[2]) - i - j2))]) { _sans = true; break; }
+            }
+          }
+          if (_sans && _MA && Object.prototype.hasOwnProperty.call(_MA, kk)) { q = _MA[kk]; }
+          else {
+            var _bs = undefined;
+            if (_sans) { try { var _nb = flBesoinNuitDuJour(kk, true); if (_nb && _nb.min > 0) _bs = _nb.min; } catch (e) {} }
+            q = null;
+            try { q = flScoreSommeil(kk, null, null, _bs, undefined); } catch (e) { q = null; }
+            if (_sans && _MA) _MA[kk] = (q && q.score != null) ? { score: q.score } : null;
+          }
+          if (q && q.score != null) vs.push(q.score);
         }
         /* ═══ GÉN. 21 — 28 sept. 2026 — LE POIDS EST LE COMPTE DE PREUVES ═══
            L'ancre valait 70 jusqu'à la huitième nuit notée, puis sautait d'un
@@ -1584,8 +1653,8 @@ window.flSommeilPourRecup = function (K) {
       }
     } catch (e) { anc = 70; ancN = 0; }
 
-    var zS = Math.max(-4, Math.min(3, 0.06 * (r.score - anc)));
-    return { zS: zS, score: r.score, ancre: anc, ancreNuits: ancN,
+    var zS = Math.max(-4, Math.min(3, 0.06 * (scoreNuit - anc)));
+    return { zS: zS, score: scoreNuit, scoreBrut: r.score, siesteBornee: siesteBornee, ancre: anc, ancreNuits: ancN,
              src: 'score-sommeil',
              couverture: (r.couverture != null ? r.couverture : null) };
   } catch (e) { return null; }
@@ -1675,6 +1744,15 @@ window.flComportementsAuto = function (rows) {
       return out;
     }
     function siesteDuJour(K) {
+      /* 14 déc. 2026 — seulement une sieste PROUVÉE (preuve 0,5 ou plus, comptée) :
+         une « sieste » sur la table n'a rien à faire dans la corrélation. Une
+         sieste d'avant le 14 déc. (`c.ancien`) garde l'ancienne règle, plus bas. */
+      try {
+        if (typeof flSiestesCreditJour === 'function') {
+          var c = flSiestesCreditJour(K);
+          if (c && !c.ancien && Array.isArray(c.siestes)) return c.siestes.some(function (v) { return v && v.etat === 'comptee' && v.preuve >= 0.5; });
+        }
+      } catch (e) {}
       var ss = lire('sessions_' + K, []) || [];
       for (var q = 0; q < ss.length; q++) {
         var o = ss[q];

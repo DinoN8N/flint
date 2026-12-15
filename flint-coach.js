@@ -445,7 +445,7 @@ function flcNuitBase(sd){
 function flcBesoin(b){
  if(!b)return null;
  return {min:flcHM(b.min), base:flcHM(b.base), dette:flcHM(b.dette),
-         effort:flcHM(b.effort), sieste:flcHM(b.sieste), plafonne:(b.plafonne==null?null:!!b.plafonne)};
+         effort:flcHM(b.effort), sieste:flcHM(b.sieste), siesteEnAttente:(b.siesteAttente?true:null), plafonne:(b.plafonne==null?null:!!b.plafonne)};
 }
 /* La fiche « Ce qui compose le score » de Ma nuit. Lignes APLATIES en texte :
    le validateur du serveur refuse plus de cinq niveaux d'imbrication. */
@@ -459,10 +459,33 @@ function flcScoreDetail(K,off,scoreNuit){
  if(o.total!=null&&scoreNuit!=null&&+o.total!==+scoreNuit)o.ecartScelle=true;
  return o;
 }
+/* 14 déc. 2026 — LA SIESTE TELLE QUE LE MOTEUR LA JUGE, pas seulement sa fenêtre.
+   Le Coach recevait [jour, début, durée] : il ne savait ni si on avait dormi, ni
+   si elle comptait, ni si elle était tardive. Il reçoit maintenant ce que lit
+   le besoin (flSiesteValeur / flSiesteLigne, flint-sommeil.js) :
+     dormi       minutes dormies (hypnogramme du bracelet, sinon la fenêtre) ;
+     etat        comptee · pasComptee · attente (pouls pas encore arrivé) ;
+     preuve      1 sommeil prouvé par le pouls, 0,5 incertain, 0 aucun ;
+     raison      pouls · poulsFaible · poulsEveil · sansPouls · manuel · attente ;
+     credit      minutes que la sieste apporte au crédit du jour (avant plafond) ;
+     nuitMoins   ce que la nuit suivante perd de besoin, toutes siestes du jour ;
+     tardive     finie moins de 6 h avant le coucher habituel (conseil seulement) ;
+     inertie     réveillé dans le profond (conseil seulement) ;
+     fcSieste / fcEveil  pouls médian pendant la sieste / juste avant.
+   Une sieste ne fait jamais baisser une récup ni monter un besoin : tardive et
+   inertie changent le CONSEIL, jamais les chiffres. Un objet par sieste, deux
+   niveaux sous `siestes` : sous la limite d'imbrication du serveur. */
 function flcSiestes(cles){
  var out=[];
  cles.forEach(function(K){(DB.get('sessions_'+K,[])||[]).forEach(function(s){
-  if(s&&s.type==='nap')out.push([K,s.start||null,(s.dur==null?null:s.dur)]);});});
+  if(!s||s.type!=='nap')return;
+  var o={jour:K, debut:s.start||null, fenetre:(s.dur==null?null:s.dur)};
+  try{var l=(typeof flSiesteLigne==='function')?flSiesteLigne(K,s,true):null, v=l&&l.valeur;
+   if(v){o.dormi=v.dormi; o.etat=v.etat; o.preuve=v.preuve; o.raison=v.raison; o.credit=v.contribution;
+    o.nuitMoins=(l.nuit>0?flcHM(l.nuit):null); o.pourCeSoir=!!l.ceSoir;
+    o.tardive=!!v.tardive; o.inertie=(v.inertie==null?null:!!v.inertie);
+    o.fcSieste=v.fcSieste; o.fcEveil=v.fcEveil;}}catch(e){}
+  out.push(o);});});
  return out;
 }
 function flcStressNuit(sn){
@@ -581,9 +604,9 @@ function flcJour(off,opts){
    var ns=flcSiestes([K]);
    if(ns.length){
     if(off>=-8)ns=ns.map(function(r){
-     var st=null;try{var p=String(r[1]||'').split(':');st=flSiesteStades(K,(+p[0])*60+(+p[1]||0),r[2]);}catch(e){}
+     var st=null;try{var p=String(r.debut||'').split(':');st=flSiesteStades(K,(+p[0])*60+(+p[1]||0),r.fenetre);}catch(e){}
      /* les stades de la sieste, en une chaîne : « PROFOND 12 % 0h08, … » (jamais ses segments) */
-     if(st&&st.stades&&st.stades.length)return r.concat([st.stades.map(function(x){return (x.nom||'')+' '+(x.pct==null?'?':x.pct)+' % '+(x.duree||'');}).join(', ')]);
+     if(st&&st.stades&&st.stades.length)r.stades=st.stades.map(function(x){return (x.nom||'')+' '+(x.pct==null?'?':x.pct)+' % '+(x.duree||'');}).join(', ');
      return r;});
     n.siestes=ns;
    }
@@ -971,6 +994,12 @@ function flcInstantane(opts){
   r.age=flcR(flAge(),0);
   /* un sexe non déclaré n'est JAMAIS « homme » (le ''||'h' qui coûtait 83 kcal/j) */
   r.sexe=(p.gender==='h'||p.gender==='f')?p.gender:'non déclaré';
+  /* 7 déc. 2026 — L'UNITÉ DE L'UTILISATEUR VOYAGE AVEC LE PROFIL, et plus aucun nombre nu ne mélange
+     kg et lb : `poids` et `cible` sont écrits dans son unité (flPoidsAff), le rythme porte son unité
+     dans sa clé (`rythmeKgSem` OU `rythmeLbSem`), les pesées dans `peseesUnite`. La taille reste en
+     centimètres, et sa clé le dit (AUDIT-TOUS-LES-CORPS-7-dec.md, 18). Le serveur lit `profil.unites`. */
+  var _imp=(typeof flMetrique==='function')&&!flMetrique();
+  r.unites=_imp?'imperial':'metrique';
   r.tailleCm=flcR(p.height,0);
   r.poids=flcSur('profil.poids',function(){var _w=flPoidsCorps();return (_w>0)?flPoidsAff(_w):null;},manques)||null;   /* 28 sept. 2026 — sans poids, rien : « 0.0 kg » partait au Coach, qui recopie les chiffres tels quels */
   /* 28 sept. 2026 — L'OBJECTIF APPLIQUÉ, PAS L'OBJECTIF COCHÉ (relecture
@@ -982,14 +1011,14 @@ function flcInstantane(opts){
   var _mot=flNGoalWord(), _ry=flcR(p.rate,2), _cib=(p.targetWeight?(flPoidsAff(+p.targetWeight)||null):null), _gar=null;
   if(_ng&&_ng.prudence){_gar=(typeof flPrudenceMot==='function')?flPrudenceMot(_ng.prudence,false):_ng.prudence;_mot='Maintien';_ry=null;_cib=null;}
   else if(_pl&&!_pl.choix&&_pl.ref>0&&_mot!=='Maintien'&&_pl.kcal>0)_ry=flcR(Math.abs(_pl.ref-_pl.kcal)*7/7700,2);
-  r.objectif={code:p.goal||null, mot:_mot, garde:_gar, rythmeKgSem:_ry,
-              cible:_cib, kcalSrc:p.kcalSrc||null};
+  r.objectif={code:p.goal||null, mot:_mot, garde:_gar, cible:_cib, kcalSrc:p.kcalSrc||null};
+  if(_ry!=null){if(_imp)r.objectif.rythmeLbSem=flcR(_ry*2.20462262,2);else r.objectif.rythmeKgSem=_ry;}
   var bs=flBesoinSommeil(); r.besoinSommeil=bs?{h:flcHM(bs.min!=null?bs.min:bs.h*60), src:bs.src||null}:null;
   r.reveil=p.wake||null;
   /* la formule de la carte Profil, et on le dit : réveil − besoin de la nuit */
-  if(!L&&!(typeof flSansBracelet==='function'&&flSansBracelet()))try{var bn=flBesoinNuitDuJour(K0), w=String(p.wake||'').split(':');   /* 4 oct. 2026 — sans bracelet, pas de conseil de coucher, au Coach non plus (Dino, 29 sept. : « il n'est pas là, je le veux pas ») */
+  if(!L&&!(typeof flSansBracelet==='function'&&flSansBracelet()))try{var bn=((typeof flBesoinCeSoir==='function')?flBesoinCeSoir():null)||flBesoinNuitDuJour(K0), w=String(p.wake||'').split(':');   /* 14 déc. 2026 — le besoin de la nuit QUI VIENT (sieste et effort du jour compris), plus celle déjà dormie */   /* 4 oct. 2026 — sans bracelet, pas de conseil de coucher, au Coach non plus (Dino, 29 sept. : « il n'est pas là, je le veux pas ») */
    if(bn&&bn.min!=null&&w.length===2){r.coucherConseille=flcHHMM((+w[0])*60+(+w[1])-bn.min);
-    r.coucherConseilleSrc='carte Profil : réveil − besoin de la nuit';}}catch(e){}
+    r.coucherConseilleSrc='réveil − besoin de la nuit de ce soir'; if(bn.sieste>0)r.coucherDecaleParSieste=flcHM(bn.sieste); if(bn.siesteAttente)r.coucherSiesteEnAttente=true;}}catch(e){}
   r.ton=flTonCoach();
   var onb=flOnb()||{};
   r.onb=flcPrendre(onb,['niveau','sports','seancesSemaine','dureeSeance','objectifs','regime','allergies',
@@ -1010,7 +1039,9 @@ function flcInstantane(opts){
   var r=flcPrendre(m,['masseGrasse','masseMaigre','dateMesure','metaBaseSource','fcMax','fcMaxSource','vo2Mesure']);
   var bl=DB.get('bodylog',{})||{};
   var ks=flJoursTries(bl).filter(function(k){return bl[k]&&bl[k].weight!=null;});
-  r.pesees=ks.slice(-5).map(function(k){return [k,flcR(bl[k].weight,1)];});
+  var _imp=(o.profil&&o.profil.unites)?(o.profil.unites==='imperial'):((typeof flMetrique==='function')&&!flMetrique());   /* l'unité du profil, déjà lue : une lecture de moins */
+  r.pesees=ks.slice(-5).map(function(k){return [k,flcR(_imp?bl[k].weight*2.20462262:bl[k].weight,1)];});
+  if(r.pesees.length)r.peseesUnite=_imp?'lb':'kg';   /* 7 déc. 2026 — dans l'unité de l'utilisateur, et dite (18) */
   return flcSansNuls(r);
  },manques);
 
@@ -1154,7 +1185,7 @@ function flcGetHistory(a){
    case 'efficacite': v=s&&s.efficacite!=null?s.efficacite:null; break;
    case 'besoin': v=s&&s.besoinAjuste!=null?flcHM(s.besoinAjuste*60):null; break;
    case 'dette7n':
-    if(serie&&i>=6){var dt=0,eu=false;for(var q=i-6;q<=i;q++){var x=serie[q];if(x&&x.heures!=null){dt=Math.max(0,dt+(x.besoin-x.heures));eu=true;}}
+    if(serie&&i>=6){var dt=0,eu=false;for(var q=i-6;q<=i;q++){var x=serie[q];if(x&&x.heures!=null){dt=Math.max(0,dt+(x.besoin-x.heures-(x.siesteH||0)));eu=true;}}
      v=eu?flcHM(Math.round(dt*100)/100*60):null;}
     break;
    case 'coucher': if(nt&&nt._real&&nt._real.bedtime!==false&&nt.bedMin!=null)
@@ -1426,7 +1457,7 @@ function flcbLecteur(m,fin,N){
     else if(m==='dormi')v=s&&s.heures!=null?Math.round(s.heures*60):null;
     else if(m==='besoin')v=s&&s.besoinAjuste!=null?Math.round(s.besoinAjuste*60):null;
     else if(serie&&i>=6){var dt=0,eu=false;
-     for(var q=i-6;q<=i;q++){var x=serie[q];if(x&&x.heures!=null){dt=Math.max(0,dt+(x.besoin-x.heures));eu=true;}}
+     for(var q=i-6;q<=i;q++){var x=serie[q];if(x&&x.heures!=null){dt=Math.max(0,dt+(x.besoin-x.heures-(x.siesteH||0)));eu=true;}}
      v=eu?Math.round(Math.round(dt*100)/100*60):null;}
     break;
    case 'vfc': var sv=sensorOf(K); v=sv?flcR(sv.hrv,0):null; break;

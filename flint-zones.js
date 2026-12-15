@@ -257,8 +257,19 @@
      }
      /* La réserve a pu être refusée pour amplitude absurde (< 40 battements) :
         le pourcentage de la maximale, lui, reste défini. */
-     return {bornes:[0.50,0.60,0.70,0.80,0.90].map(function(q){return Math.round(fm.v*q);}),
-             source:'maximale', fcMax:fm.v, fcMaxSrc:fm.src};
+     /* 7 déc. 2026 — ET JAMAIS SOUS LE REPOS. Âgé ou repos élevé, la réserve
+        tombe sous 40 battements et le pourcentage de la maximale posait les
+        zones 1 à 3 SOUS la fréquence de repos (85 ans, repos 95 : 66/79/92) —
+        180 profils sur 996 au banc. Quand le repos est connu, chaque borne est
+        au moins 5 battements au-dessus de la précédente, la première 5 au-dessus
+        du repos ; et une réserve de 40 battements ou moins rend des zones « à
+        confirmer » (`aConfirmer`) : l'écran ne doit pas les présenter comme
+        mesurées (AUDIT-TOUS-LES-CORPS-7-dec.md, 7). */
+     var _bx=[0.50,0.60,0.70,0.80,0.90].map(function(q){return Math.round(fm.v*q);}),
+         _rv=(rp&&rp.v>0)?rp.v:(_pv.length?_pv.slice().sort(function(a,b){return a-b;})[_pv.length>>1]:null),
+         _rz={bornes:_bx, source:'maximale', fcMax:fm.v, fcMaxSrc:fm.src};
+     if(_rv>0){for(_i=0;_i<5;_i++)_bx[_i]=Math.max(_bx[_i],(_i?_bx[_i-1]:_rv)+5); _rz.fcRepos=_rv; if(fm.v-_rv<=40)_rz.aConfirmer=true;}
+     return _rz;
     }
     return {bornes:flZonesDefaut(),source:'defaut'};
    }
@@ -425,3 +436,41 @@
    if(h&&cle!==window._flSeuilEffortEnvoye){h.postMessage({cmd:'seuilEffort',bpm:S.bpm,entree:S.entree,sortie:S.sortie});window._flSeuilEffortEnvoye=cle;}
    return S.bpm;
   }catch(e){return null;}};
+
+/* ═══ 12 déc. 2026 — « CHAQUE CORPS » : LA FC MAX APPREND AUSSI HORS SÉANCE ═══════════════════════════
+   Dino : chaque seuil doit venir de la personne. Louis : « l'effort monte vite, ma FC repos est haute ».
+   Depuis le 10 déc., la détection automatique est coupée : sans séance lancée à la main, `_flFcMaxObserveeCalc`
+   ne lisait plus aucun pic, et la FC max restait celle de l'âge pour toujours. Le cercle existait déjà avant :
+   la séance se reconnaissait avec un seuil… tiré de la FC max.
+   On lit donc AUSSI un effort SOUTENU n'importe où dans la journée éveillée (`flPtsEveil`), avec trois
+   verrous contre le faux pouls ×2 du bracelet (3, 7, 8 déc. : 52 → 104, 97 → 148, toujours par un SAUT) :
+     · tenu 3 minutes (le plus bas des 3 minutes, pas une pointe), et au moins 120 ;
+     · une MONTÉE VISIBLE : en remontant le temps, sans trou de plus de 5 min ni saut de plus de 35 bpm d'un
+       point au suivant, on retrouve le cœur sous 110 dans les 45 minutes ;
+     · rien ne change sous l'estimation de l'âge (un pic reste un PLANCHER), et au-delà de l'estimation + 15
+       il faut toujours une deuxième journée à 5 bpm près (`flFcMaxRetenue`).
+   Rend le niveau tenu le plus haut de la journée, ou 0. Banc : tests/test-fc-max-apprise.js. */
+window.flPicSoutenu = function (pts) {
+  try {
+    var l = (pts || []).filter(function (x) { return x && isFinite(x[0]) && isFinite(x[1]); })
+      .sort(function (x, y) { return x[0] - y[0]; });
+    var meil = 0;
+    for (var i = 0; i < l.length; i++) {
+      var t0 = l[i][0], mn = Infinity, n = 0, j = i, saut = false;
+      while (j < l.length && l[j][0] < t0 + 3) {
+        mn = Math.min(mn, l[j][1]);
+        if (j > i && Math.abs(l[j][1] - l[j - 1][1]) > 35) saut = true;
+        n++; j++;
+      }
+      if (n < 3 || saut || mn < 120 || mn <= meil) continue;
+      var q = i, monte = false;
+      while (q > 0) {
+        if (l[q][0] - l[q - 1][0] > 5 || Math.abs(l[q][1] - l[q - 1][1]) > 35 || t0 - l[q - 1][0] > 45) break;
+        if (l[q - 1][1] < 110) { monte = true; break; }
+        q--;
+      }
+      if (monte) meil = mn;
+    }
+    return Math.round(meil);
+  } catch (e) { return 0; }
+};

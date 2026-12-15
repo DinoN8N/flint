@@ -55,8 +55,8 @@ const TREND={
   explP:'La régularité compare l\'heure de coucher et de lever de la nuit passée à celles des nuits précédentes. Des horaires constants synchronisent ton horloge interne : tu t\'endors plus vite, ton sommeil profond augmente et ta récupération s\'améliore. C\'est l\'un des leviers les plus simples et les plus puissants.'},
  sleepdebt:{label:'Dette de sommeil',unit:'',icon:'ti-moon-stars',short:'dette de sommeil',chart:'bar',moy:true,timefmt:true,
   val:function(k){var s=DB.get('sensor_'+k,null);if(!s||!s.sleepMin)return null;var need=flBesoinJour(k).min;return Math.max(0,(need-s.sleepMin)/60)},
-  barFn:function(v){return v<0.5?'#19EC06':v<0.75?'#FFDE00':'#F0492E'},
-  verdict:function(v){return v<0.5?{t:'Faible',c:'#19EC06'}:v<0.75?{t:'Modérée',c:'#FFDE00'}:{t:'Élevée',c:'#FF0026'}},
+  barFn:function(v){v=flDetteJugee(v);return v<0.5?'#19EC06':v<0.75?'#FFDE00':'#F0492E'},
+  verdict:function(v){v=flDetteJugee(v);return v<0.5?{t:'Faible',c:'#19EC06'}:v<0.75?{t:'Modérée',c:'#FFDE00'}:{t:'Élevée',c:'#FF0026'}},
   bd:{title:'Explications de la dette de sommeil',bands:[{l:'Faible (<0:30)',f:function(v){return v<0.5},c:'#19EC06'},{l:'Modérée (0:30-0:45)',f:function(v){return v<0.75},c:'#FFDE00'},{l:'Élevée (>0:45)',f:function(v){return true},c:'#F0492E'}]},
   sent:function(av,a30,r){return 'Ta dette de sommeil moyenne ('+hHM(av)+') '+(r==='M'?'ce mois-ci ':'')+(a30!=null?(av<=a30?'est inférieure':'est supérieure')+' à ta moyenne de '+hHM(a30)+' des 30 derniers jours. '+(av<=a30?'Beau progrès.':'À surveiller.'):'.')},
   explT:'Qu\'est-ce que la dette de sommeil ?',
@@ -203,6 +203,16 @@ function metrendInfo(){var e=document.getElementById('tExplCard');if(e)e.scrollI
 
 function metKeyDate(k){var p=k.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
 
+/* 12 déc. 2026 — « CHAQUE CORPS » (Dino) : jamais de rouge sur une norme générale. Tant que FLINT ne
+   connaît pas TON besoin (ni réglé, ni mesuré sur tes nuits), la dette se juge contre le BAS de la
+   recommandation de ton âge (7 h adulte, 8 h avant 18 ans), pas contre son milieu : quelqu'un qui dort
+   bien 7 h n'est plus « Élevée » en rouge chaque matin. Le chiffre affiché ne change pas. */
+function flDetteJugee(v){try{
+ var b=(typeof flBesoinSommeilPerso==='function')?flBesoinSommeilPerso():flBesoinSommeil();
+ if(!b||b.choisi||b.mesure)return v;
+ var base=(b.min!=null?b.min:Math.round(b.h*60)), a=(typeof flAge==='function')?flAge():null;
+ return Math.max(0,v-Math.max(0,base-((a&&a<18)?480:420))/60);
+}catch(e){return v;}}
 function vIcon(c){return (c==='#19EC06'||c==='#19EC06'||c==='#5A52B5')?'ti-point':(c==='#F0492E'||c==='#FF0026')?'ti-sparkles':(c==='#3FA0E0'||c==='#2E78B5')?'ti-arrow-down':'ti-minus'}
 
 function dayVerdict(M,v,b){if(v==null)return null;
