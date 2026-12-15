@@ -133,6 +133,7 @@
   var CLE_SCORE = 'nuitScoreFige_'; /* le score de sommeil scellé */
   var CLE_REVEIL = 'reveilDit_';    /* le réveil DÉCLARÉ, par jour */
   var CLE_LIVRE = 'nuitSommeilLivre_'; /* la montre a TOUT donné du sommeil, par jour */
+  var CLE_FILET = 'nuitFiletVu_';      /* 15 déc. 2026 — la première passe où le filet du jour était dû (voir `filetDuJour`) */
   var CLE_LAPSE = 'nuitAttenteLapsee_'; /* l'attente du matin a lapsé ce jour-là — la nuit qui arrive ensuite est CELLE-LÀ, pas une migration */
   var CLE_LIVRE_DIFF = 'nuitLivreeApresReport_'; /* 12 oct. 2026 — la nuit GARDÉE par la montre (lecture différée) vient d'être rendue, par jour */
   var CLE_RENDORMI = 'rendormiDit_';   /* 29 sept. 2026 — la réponse à « Tu t'es rendormi ? », par jour (lue aussi par la porte du matin, flint-sommeil.js) */
@@ -155,6 +156,8 @@
      fond : c'est le bracelet qui a fini par livrer SA nuit, après qu'on en a
      scellé une déduite de la fréquence cardiaque. */
   var MESURE = 'MESURE_ARRIVEE';
+  /* 15 déc. 2026 — la cinquième : personne n'a décidé, l'HEURE a décidé. Voir `filetDuJour`. */
+  var FILET = 'FILET_DU_JOUR';
 
   /* 12 sept. 2026 — L'ÂGE À PARTIR DUQUEL UNE PUBLICATION EST CELLE D'UNE AUTRE
      VERSION. En deçà, c'est la nôtre, et elle ne prouve donc rien sur « la nuit
@@ -2514,7 +2517,7 @@
          personne, lui, garde le plafond compté depuis son doigt. */
       var plafond = plafondAttente(K, cause);
       var garde = livraisonDiffereeEnCours(K, now);
-      if (garde && !(cause === USER && rec.tFinal0 && (now - rec.tFinal0) >= plafond)) {
+      if (garde && cause !== FILET && !scelleeParLeFilet(rec) && !(cause === USER && rec.tFinal0 && (now - rec.tFinal0) >= plafond)) {
         if (garde.gardee && cause === AUTO && rec.etat === 'AUTO_FINALIZING') {
           rec.etat = 'DETECTED'; rec.cause = null; rec.tFinal0 = null;
           rec.raison = garde.raison;
@@ -2630,6 +2633,12 @@
                + ' s sur « ' + (cyc ? cyc.etat : 'cycle absent')
                + ' » — on publie ce qu\'on a plutôt que de ne jamais publier');
       }
+      /* 15 déc. 2026 — le filet du jour n'attend plus le cycle : voir `filetDuJour`. */
+      if (!cycleOk && cause === FILET) {
+        cycleOk = true;
+        tracer(rec.id, 'observation window skipped', cause, rec.etat,
+               'filet du jour — le cycle (' + (cyc ? cyc.etat : 'absent') + ') ne retient plus la nuit');
+      }
       if (!cycleOk) {
         rec.raison = 'la nuit n\'est pas encore posée (' + (cyc ? cyc.etat : 'cycle absent') + ')';
         ecrire(K, rec);
@@ -2655,6 +2664,7 @@
                + ' s sur la matière — ' + mat.raison);
         mat = { pret: true, raison: 'plafond d\'attente atteint — ' + mat.raison };
       }
+      if (!mat.pret && cause === FILET) mat = { pret: true, raison: 'filet du jour — ' + mat.raison };
       if (!mat.pret) {
         rec.raison = mat.raison;
         ecrire(K, rec);
@@ -2697,6 +2707,23 @@
       var n = null;
       try { n = (typeof sleepNight === 'function') ? sleepNight(K) : null; } catch (e) {}
       if (!n || n.asleep == null) {
+        /* 15 déc. 2026 — UNE NUIT QUI N'EST PLUS LISIBLE NE GARDE PAS L'ÉCRAN EN TRAITEMENT. Le geste au
+           plafond du geste, le filet du jour à sa borne : la session se ferme SANS sceau (pas de nuit à
+           montrer, la porte se rouvre) ; si la nuit revient, `flNuitRattraperSceau` la scelle. */
+        if (cause === FILET || (cause === USER && rec.tFinal0 && (now - rec.tFinal0) >= plafond)) {
+          rec.etat = 'FINALIZED';
+          rec.tFinal = now;
+          if (cause === FILET) rec.filet = now;   /* v3149 — voir `scelleeParLeFilet` */
+          rec.raison = 'finalisée par ' + cause + ' — le moteur de sommeil ne rend plus cette nuit : fermée sans sceau';
+          ecrire(K, rec);
+          tracer(rec.id, 'sleep finalized without night', cause, rec.etat, rec.raison);
+          try {
+            if (typeof window.flRafraichirDonnees === 'function')
+              setTimeout(function () { try { window.flRafraichirDonnees(); } catch (e) {} }, 0);
+          } catch (e) {}
+          res.ok = true; res.etat = 'FINALIZED'; res.publie = false; res.raison = rec.raison;
+          return res;
+        }
         rec.raison = 'le moteur de sommeil ne rend pas cette nuit';
         ecrire(K, rec);
         res.attente = true; res.raison = rec.raison;
@@ -2751,6 +2778,7 @@
       /* ── 6 · LE SCEAU DE LA SESSION. ──────────────────────────────────── */
       rec.etat = 'FINALIZED';
       rec.tFinal = now;
+      if (cause === FILET) rec.filet = now;   /* v3149 — voir `scelleeParLeFilet` */
       rec.raison = 'finalisée par ' + cause
                  + (r && r.s != null ? ' — récupération ' + r.s : ' — sans score de récupération');
       ecrire(K, rec);
@@ -2881,7 +2909,7 @@
         if (rec.etat !== 'FINALIZED') continue;
         if ((+DB.get('nuitReouv_' + K, 0) || 0) >= 1) continue;
         /* 31 oct. 2026 — pas pendant que la mémoire arrive : la réouverture est unique. */
-        if (attenteDesDonnees(K, now)) continue;
+        if (!scelleeParLeFilet(rec) && attenteDesDonnees(K, now)) continue;
         var ro = window.flNuitRouvrir(K, now);
         if (!ro.ok) continue;
         var rf = window.flNuitFinaliser(K, ro.cause || RENDORMI, now);
@@ -2927,7 +2955,10 @@
       if (f.src === 'manuel' || f.rescelle === 'manuel') return null;
       var d = Math.abs(f.bedMin - r.e.bedMin) % 1440; d = Math.min(d, 1440 - d);
       if (d <= SEUIL_RENDORMI_MIN && Math.abs((+f.asleep || 0) - (+r.e.sleepMin || 0)) <= SEUIL_RENDORMI_MIN) return null;
-      if (typeof flMinuitMsDe !== 'function' || now - (flMinuitMsDe(K) + f.wakeMin * 60000) > 240 * 60000) return null;
+      if (typeof flMinuitMsDe !== 'function') return null;
+      /* v3149 — une nuit du filet est publiée 2 h au moins après le réveil, et passé 11 h 30 : le fichier
+         du bracelet qui la rescelle arrive presque toujours au-delà des 4 h. Sa récup suit quand même. */
+      if (now - (flMinuitMsDe(K) + f.wakeMin * 60000) > 240 * 60000 && !scelleeParLeFilet(lire(K))) return null;
       /* 19 nov. 2026 — TROIS FOIS AU PLUS, et plus « une fois » : le fichier du bracelet arrive en deux
          lectures (le 19 : 09:28:15 l'endormissement, 09:28:35 l'intérieur), le sceau est réécrit deux
          fois en vingt secondes et la récup restait calculée sur le premier (439 min pour 465). Le
@@ -3111,6 +3142,104 @@
     return out;
   }
 
+  /* ═══ 15 déc. 2026 — AUCUNE NUIT NE RETIENT L'ÉCRAN TOUTE LA JOURNÉE ═══════════════════════════════
+     Jules (1.6.1, v3146, Fitcare), 13:59 : l'accueil dit encore « ta nuit arrive » et « sommeil
+     détecté ». Rejoué sur le Mac de 13:59 à 16:59, quatre chemins ne sortaient JAMAIS — la porte de
+     publication reste fermée tant que la session n'est pas FINALIZED, donc rien d'autre ne paraît :
+       · AUTO_FINALIZING, jour Fitcare, nuit lue au cœur jamais confirmée (sans stades, `_est` reste) :
+         la porte du 22 nov. (« on ne publie pas une estimation ») n'a pas de plafond ;
+       · JOURNAL_IN_PROGRESS : l'app tuée pendant les 90 s natives d'après le geste ; plus personne
+         n'appelle `flNuitJournalTermine` ;
+       · DETECTED : une file du pont redite non vide (`fileDuPont`), ou la mémoire qui court
+         (`attenteDesDonnees`) — la décision automatique refuse sans borne, et levé depuis une heure il
+         n'y a plus de geste à l'écran (`glisser`) ;
+       · FINALIZING : la nuit n'est plus lisible (« le moteur de sommeil ne rend pas cette nuit »).
+     LE SEUL ÉCHEC INACCEPTABLE EST CELUI QUI RETIENT L'ÉCRAN POUR TOUJOURS (v2308). Deux filets :
+       ① LE JOURNAL ORPHELIN, à toute heure : ouvert depuis `JOURNAL_ORPHELIN_MS`, le natif ne le
+         fermera plus (il attend 90 s au plus). On le ferme par le chemin du geste — c'est la personne
+         qui a demandé, et ce chemin a ses propres bornes.
+       ② LE FILET DU JOUR : passé `plancher` (11 h 30, la borne de la nouvelle du matin, `NUIT_SURE`),
+         une nuit du jour finie depuis `apresReveil` minutes au moins (lu par le cycle ; une nuit qui
+         court encore, ou un cycle qui ne sait rien du réveil en `sommeil`, ne joue pas) et qui attend
+         depuis `garee` minutes au moins (le fichier du bracelet arrive en 30 à 75 s à l'ouverture)
+         se publie avec ce qu'on a. Le fichier du bracelet la rescelle à son arrivée (promotion,
+         `rescellerSiBesoin`) ; sans nuit lisible, la session se ferme sans sceau et
+         `flNuitRattraperSceau` scellera la nuit qui reviendrait.
+     CE QUI NE BOUGE PAS : la nuit (à 4 h, rien sans le bracelet — règle du 22 nov.), le matin avant
+     11 h 30, l'aperçu de nuit (il a son juge), la nuit DUE (EXPECTED, bornée par ses deux heures).
+     Banc : tests/test-nuit-filet-du-jour.js. */
+  /* `ici` : CE LANCEMENT doit avoir vu le filet dû depuis 90 s (en mémoire, pas au disque). La
+     première passe d'un lancement court avant que la nuit soit relue — sans ça, le filet fermait
+     sans sceau une nuit qu'on n'avait pas encore lue — et le bracelet livre son fichier 30 à 75 s
+     après la connexion (`ATTENTE_FICHIER_NUIT_MS`) : on lui laisse sa chance à chaque ouverture.
+     Une minuterie (`filetT`) repasse à l'échéance : la porte ne compte pas sur une passe du pont. */
+  var FILET_JOUR = { plancher: 11 * 60 + 30, apresReveil: 120, garee: 20, ici: 90 };
+  /* ═══ v3149 — UNE NUIT SCELLÉE PAR LE FILET NE SE LAISSE PLUS RETENIR PAR CE QUI L'A BLOQUÉE ═══
+     Le filet passe outre trois attentes sans borne — `flSommeilDiffere` jamais remis à 0 (la montre
+     « garde la nuit »), la mémoire du bracelet qui court (`attenteDesDonnees`), la file du pont — mais
+     elles revenaient APRÈS le sceau : la porte relisait le drapeau (scellée à 12:20, l'accueil restait
+     « en traitement » 18 h), et la promotion, la réouverture et la récup refusaient tant que la mémoire
+     courait, donc le fichier du bracelet arrivé ensuite ne la rescellait jamais (Jules). La marque
+     `rec.filet` (l'heure du sceau) est posée par `flNuitFinaliser` quand la cause est FILET_DU_JOUR ;
+     `rec.cause`, lui, reste BACKGROUND_AUTO quand la session était déjà en finalisation — on ne s'y
+     fie pas. Pour une session marquée : la porte ignore le drapeau, la branche FINALIZED de la passe et
+     le rattrapage du lendemain ignorent `attenteDesDonnees`, la finalisation ne se regare pas sur le
+     drapeau, et la récup suit le rescellement au-delà des 4 h après le réveil.
+     Banc : tests/test-nuit-filet-du-jour.js § 6 et § 7. */
+  function scelleeParLeFilet(rec) { return !!(rec && +rec.filet > 0); }
+  var JOURNAL_ORPHELIN_MS = 5 * 60000;
+  var filetIci = { K: null, t: 0 }, filetT = null;
+  window.flNuitFiletReglages = FILET_JOUR;
+  function armerFilet(dans) {
+    if (filetT) return;
+    try {
+      filetT = setTimeout(function () {
+        filetT = null;
+        try { window.flNuitPasse('FILET'); } catch (e) {}
+      }, Math.max(5000, Math.min(dans + 1000, 20 * 60000)));
+    } catch (e) { filetT = null; }
+  }
+  function journalOrphelin(rec, now) {
+    return !!(rec && rec.etat === 'JOURNAL_IN_PROGRESS' && rec.tJournalOuvert > 0
+              && now - rec.tJournalOuvert >= JOURNAL_ORPHELIN_MS);
+  }
+  function filetDuJour(K, rec, now) {
+    try {
+      if (K !== tk(0) || !rec) return null;
+      if (!(rec.etat === 'DETECTED' || rec.etat === 'WAITING_FOR_USER' || rec.etat === 'JOURNAL_IN_PROGRESS'
+            || rec.etat === 'FINALIZING' || rec.etat === 'AUTO_FINALIZING')) return null;
+      if (provisoireOuverte(rec, now)) return null;
+      /* Relecture du 15 déc. : un geste (cause USER) a ses propres bornes — orphelin à 5 min, plafond du
+         geste, fermeture sans nuit. Le filet ne lui passe pas devant (glissé à 11:59:30, scellé à 12:00:01). */
+      if (rec.cause === USER) return null;
+      var m0 = (typeof flMinuitMsDe === 'function') ? flMinuitMsDe(K) : null;
+      if (m0 == null || isNaN(m0) || now < m0 + FILET_JOUR.plancher * 60000) return null;
+      /* La nuit relue jusqu'ici AVANT de juger : à la première passe d'un lancement, le cycle ne
+         sait encore rien du réveil — on publierait une nuit qui court. */
+      try { if (typeof window.flNuitRecouper === 'function') window.flNuitRecouper(K, now, true); } catch (e) {}
+      var cyc = cycleDe(K);
+      if (cyc && cyc.depuisReveil != null && cyc.depuisReveil < FILET_JOUR.apresReveil) return null;
+      if (cyc && cyc.depuisReveil == null && cyc.etat === 'sommeil') return null;
+      /* DEPUIS QUAND ÇA ATTEND. Pas seulement l'heure de la session : au lancement, une détection
+         que le bracelet ne confirme pas est retirée puis refrappée (`flNuitDetecter`, 3 nov.) — son
+         `tDetect` repartirait à zéro à chaque ouverture, et le filet ne jouerait jamais pour qui
+         ouvre l'app une minute. On retient donc AU DISQUE la première passe où le filet était dû. */
+      var t0 = [rec.tDetect, rec.tUser, rec.tFinal0, rec.tAttendue].filter(function (x) { return +x > 0; })
+                 .reduce(function (a, b) { return Math.min(a, +b); }, Infinity);
+      var vu = null;
+      try { vu = DB.get(CLE_FILET + K, null); } catch (e) {}
+      if (!(+vu > 0) || +vu > now) { vu = now; try { DB.set(CLE_FILET + K, now); } catch (e) {} }
+      var depuis = Math.min(t0, +vu);
+      if (filetIci.K !== K || !(filetIci.t > 0) || filetIci.t > now) filetIci = { K: K, t: now };
+      var resteJour = FILET_JOUR.garee * 60000 - (now - depuis);
+      var resteIci = FILET_JOUR.ici * 1000 - (now - filetIci.t);
+      if (resteJour > 0 || resteIci > 0) return { pret: false, dans: Math.max(resteJour, resteIci) };
+      return { pret: true, raison: 'passé ' + hhmmDe(FILET_JOUR.plancher) + ', la nuit attend depuis '
+               + Math.round((now - depuis) / 60000) + ' min ('
+               + rec.etat + (rec.raison ? ' — ' + rec.raison : '') + ') : on publie ce qu\'on a' };
+    } catch (e) { return null; }
+  }
+
   function passeDuJour(cause, maintenant) {
     var now = maintenant || Date.now();
     var K = tk(0);
@@ -3136,6 +3265,24 @@
          charge d'accueil, à chaque fin de synchro et au retour au premier
          plan, c'est-à-dire exactement quand la mesure peut être arrivée. */
       if (e.etat === 'EXPECTED') return out;
+      /* 15 déc. 2026 — le journal orphelin, puis le filet du jour : voir leurs pavés, juste au-dessus. */
+      var recF = lire(K);
+      if (journalOrphelin(recF, now)) {
+        tracer(recF.id, 'orphan journal closed', USER, recF.etat,
+               'journal ouvert depuis ' + Math.round((now - recF.tJournalOuvert) / 60000)
+               + ' min, le natif ne l\'a pas fermé (app tuée pendant l\'attente ?) — on le ferme comme le geste');
+        var rjo = window.flNuitJournalTermine(K, now);
+        out.agi = 'journal-orphelin'; out.resultat = rjo; out.etat = rjo.etat || out.etat;
+        return out;
+      }
+      var fil = filetDuJour(K, recF, now);
+      if (fil && !fil.pret) armerFilet(fil.dans);
+      if (fil && fil.pret) {
+        tracer(recF.id, 'day safety net', FILET, recF.etat, fil.raison);
+        var rfi = window.flNuitFinaliser(K, FILET, now);
+        out.agi = 'filet'; out.raison = fil.raison; out.resultat = rfi; out.etat = rfi.etat || out.etat;
+        return out;
+      }
       /* UNE NUIT FINALISÉE N'EST PAS UNE NUIT OUBLIÉE. On regarde une seule
          chose sur elle — s'est-elle recollée depuis le sceau — et une seule
          fois. Voir le pavé de `flNuitRendormissement`. */
@@ -3144,10 +3291,11 @@
            unique est partie sur la PREMIÈRE page rendue (3h20, récup 17) et a
            refusé les suivantes. On juge la nuit quand elle est là en entier.
            Voir `livraisonDiffereeEnCours`. */
-        var gardeF = livraisonDiffereeEnCours(K, now);
+        var filF = scelleeParLeFilet(lire(K));   /* v3149 — voir `scelleeParLeFilet` */
+        var gardeF = filF ? null : livraisonDiffereeEnCours(K, now);
         if (gardeF) { out.attente = gardeF.raison; return out; }
         /* 31 oct. 2026 — ni pendant que la mémoire du bracelet arrive : la réouverture est unique. */
-        var attS = attenteDesDonnees(K, now);
+        var attS = filF ? null : attenteDesDonnees(K, now);
         if (attS) { out.attente = attS.raison; return out; }
         /* 11 nov. 2026 — un aperçu de nuit a SON juge, et il passe en premier :
            s'il retire l'aperçu, il n'y a plus de nuit scellée à promouvoir. */
@@ -3293,7 +3441,7 @@
          `flNuitAutoDecision`, pour qu'un pont muet ne fige jamais la porte. */
       try {
         var _diff = +DB.get('flSommeilDiffere', 0) || 0;
-        if (_diff > 0 && (Date.now() - _diff) < 18 * 3600000) {
+        if (_diff > 0 && (Date.now() - _diff) < 18 * 3600000 && !scelleeParLeFilet(rec)) {
           var _liv = DB.get(CLE_LIVRE + K, null);
           if (!(_liv && _liv.ts)) return false;
         }
@@ -3862,6 +4010,18 @@
     try {
       var rec = lire(K);
       if (!rec || rec.etat !== 'FINALIZED') { res.raison = 'rien à rouvrir'; return res; }
+      /* 15 déc. 2026 (relecture v3149) — LE STYLO A LE DERNIER MOT. Une nuit corrigée à la main n'est
+         rouverte ni par la mesure ni par le fichier du bracelet arrivé ensuite (avant : un stylo posé
+         sur une nuit estimée était écrasé par la réouverture MESURE). Seule la personne elle-même,
+         en confirmant « Tu t'es rendormi ? », peut la rouvrir. Même règle que `corrigerSiStable`. */
+      if (!confirme) {
+        var fM = DB.get(CLE_NUIT + K, null), wM = DB.get('watch_' + K, null);
+        if ((fM && (fM.src === 'manuel' || fM.rescelle === 'manuel'))
+            || (wM && wM.night && wM.night.source === 'manuel')) {
+          res.raison = 'nuit corrigée à la main : on ne la rouvre pas';
+          return res;
+        }
+      }
       var r = window.flNuitRendormissement(K, confirme);
       if (!r.rendormi && !r.recolle) {
         res.raison = r.raison;
@@ -4275,6 +4435,8 @@
   window.flNuitOublierReprise = function () {
     try { if (repriseT) clearTimeout(repriseT); } catch (e) {}
     repriseT = null;
+    try { if (filetT) clearTimeout(filetT); } catch (e) {}
+    filetT = null; filetIci = { K: null, t: 0 };
     provRejuge = { K: null, sig: null, t: 0, vu: 0, pouls: null };
     provVu = { K: null, t: 0, sig: null };
     return true;
