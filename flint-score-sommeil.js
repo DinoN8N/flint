@@ -359,6 +359,13 @@ window.flStadesTotal = function (x) {
 
 window.flStadesNuit = function (n) {
   if (!n) return null;
+  /* 16 déc. 2026 — UNE NUIT SANS STADES NE SE DESSINE PAS EN « RÉVEIL 100 % ».
+     Nuit de Dino (mardi → mercredi) : 6h20 dormies, 11 min d'éveil, et le moteur
+     disait `stadesIndetermines` (profond, léger, paradoxal à `null`). Lus comme
+     des zéros, ils faisaient PROFOND 0 %, LÉGER 0 %, PARADOXAL 0 %, RÉVEIL 100 %.
+     Sans les trois stades du sommeil, on ne rend rien : l'écran dit alors
+     « non mesurés », ce qui est vrai. Banc : tests/test-stades-parts.js, cas 5. */
+  if (n.stadesIndetermines === true || (n.deep == null && n.light == null && n.rem == null)) return null;
   function hm(m) {
     if (m == null) return null;
     m = Math.round(m);

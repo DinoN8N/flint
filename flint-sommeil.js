@@ -4278,6 +4278,36 @@ function restageSleep(dayKey) {
         var mB = window.flNuitDebutBracelet(wK, minuit - 12 * 3600000, fin, wV);
         if (mB && mB.morceaux > 1) b += 'c' + Math.round(mB.debut / 60);
       }
+      /* ═══ 16 déc. 2026 — LA FIN DE LA NUIT DU BRACELET EST AUSSI UNE MATIÈRE LUE ═══════════════════════════
+         LE FAIT. Nuit du 15 au 16 déc. : le bracelet écrit sa nuit en quatre morceaux bout à bout (01:09 → 04:43
+         → 05:25 → 05:43 → 06:29). L'app dort depuis 05:30 ; à 09:40 elle se réveille, le pouls arrive d'abord et la
+         nuit est relue sur les deux morceaux qu'elle a (fin 05:25) — ses 3 h d'horizon sont vues. Les deux
+         morceaux suivants arrivent quelques secondes après : la signature ne gardait que le DÉBUT de la nuit du
+         bracelet, elle ne changeait pas, la nuit n'était plus jamais relue et elle était scellée à 05:25. Une
+         heure de sommeil perdue, alors que la nuit est celle du bracelet (Dino, 15 déc.). Même chose pour une
+         autre nuit le même matin (06:52 au lieu de 07:56).
+         LA RÈGLE. Un fichier du bracelet qui va PLUS LOIN que la fin de la nuit lue, et qui commence moins de
+         deux heures après elle (`reveilSieste` : au-delà c'est une sieste, règle du 2 nov.), entre dans la
+         signature : sa fin, et s'il est encore ouvert. La nuit est relue UNE fois (`_flsRelueTentee`), et la
+         lecture décide seule si c'est la nuit qui continue (`laNuitContinue`) ou une sieste. Une nuit déjà
+         complète n'a aucun fichier au-delà de sa marge : sa signature ne change pas, aucune nuit n'est relue
+         en masse.
+         Banc : tests/test-nuit-morceaux-suivants.js. */
+      /* 16 déc. 2026 (défaut D1) — SANS marge : la première version ignorait un fichier qui dépassait la nuit lue de
+         moins de 30 min (`reveilMargeBracelet`). Un dernier morceau court (05:25 → 05:43) restait donc invisible et
+         la nuit n'était pas relue. Tout fichier qui va plus loin que la fin lue compte ; la nuit est relue UNE fois
+         (`_flsRelueTentee`), et la lecture garde le réveil de FLINT si l'écart est dans sa marge (règle du 15 déc.). */
+      var finAu = 0, ouvAu = false;
+      [nf].concat(Array.isArray(wK.siestesFitcare) ? wK.siestesFitcare : []).forEach(function (x) {
+        if (!x || !(+x.debut > 0) || !(+x.fin > +x.debut)) return;
+        if (+x.fin * 1000 <= fin) return;                                             /* ne va pas plus loin que la nuit lue */
+        if (+x.debut * 1000 > fin + CLASSIF.reveilSieste * 60000) return;           /* né plus de 2 h après : une sieste */
+        if (+x.fin > finAu) { finAu = +x.fin; ouvAu = x.valide === false; }
+      });
+      /* Un fichier encore OUVERT voit sa fin avancer à chaque synchro : compté à la minute, il changerait la
+         signature à chaque passe (82 relectures en une matinée, relecture du 16 déc.). Il compte donc par tranches
+         de 30 min ; un fichier fermé, à la minute près. */
+      if (finAu) b += 'f' + (ouvAu ? Math.floor(finAu / 1800) + 'o' : Math.round(finAu / 60));
       var ev = flsVerrouEvenements([Kv, K]).filter(function (x) { return x[0] * 1000 >= minuit - 12 * 3600000 && x[0] * 1000 < fin; });
       var m = 0;
       (Array.isArray(wV.hrMasque) ? wV.hrMasque : []).forEach(function (x) { if (x && x[0] >= 720) m++; });
