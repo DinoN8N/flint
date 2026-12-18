@@ -12133,7 +12133,7 @@ window.flAccueilData=function(_argJour){try{
      le premier jour, il veut dire « c est casse » — et il n a aucun moyen de
      savoir que non. Le compte voyage donc avec la charge, et l ecran peut
      enfin nommer l attente au lieu de la subir. */
-  calibNuits: (function(){try{return calibNights()}catch(e){return null}})(),
+  calibNuits: (function(){try{return calibNights()}catch(e){return null}})(), /* 18 dec. 2026 — grand widget « Ta recup du mois » : 31 jours lus dans le registre recov_ (lecture, jamais un calcul), charge du jour seulement */ recupMois: (_off!==0)?null:(function(){try{var o=[];for(var i=30;i>=1;i--){var r=DB.get('recov_'+tk(-i),null);o.push({cle:tk(-i),recup:(r!=null&&!isNaN(+r))?Math.round(+r):null});}o.push({cle:tk(0),recup:(rv&&rv.s!=null&&_decRecup===0)?Math.round(rv.s):null});return o;}catch(e){return null}})(),
   /* ═══ LA JOURNEE LOGIQUE VOYAGE AVEC LA CHARGE ════════════════════════════
      Sans ce champ, le natif ne saurait pas que cette charge decrit une journee
      de 33 heures nee le 13 : son controle d identite refuserait la nuit du 13
@@ -23373,7 +23373,7 @@ function wipeData(){if(!confirm('Vider TOUTES les données (démo incluse) et re
 function exportData(){const dump={};Object.keys(localStorage).forEach(k=>dump[k]=localStorage.getItem(k));const t=JSON.stringify(dump,null,2);try{const blob=new Blob([t],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='flint-data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500);toast('⬇️ Données exportées (flint-data.json)')}catch(e){try{navigator.clipboard.writeText(t);toast('📋 Données copiées')}catch(e2){toast('Export impossible')}}}
 
 /* ===== Coach IA (réponses fondées sur les données du jour) ===== */
-const APP_VERSION='v3152';
+const APP_VERSION='v3153';
 async function checkUpdate(auto){try{const r=await fetch('sw.js?cb='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/flint-v(\d+)/);if(m){const liveN=+m[1],curN=+((APP_VERSION.match(/(\d+)/)||['0'])[0]);if(liveN>curN){if(auto){forceUpdate();return}const b=document.getElementById('updBanner');if(!b)return;b.style.display='block';b.textContent='⬆️ Nouvelle version (flint-v'+liveN+') — appuie pour mettre à jour'}}}catch(e){}}
 async function forceUpdate(){toast('Mise à jour…');try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}if(window.caches){const ks=await caches.keys();for(const k of ks)await caches.delete(k)}}catch(e){}location.replace(location.href.split('?')[0]+'?v='+Date.now())}
 if(!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.flint)&&(function(){try{return localStorage.getItem('flintForceShell')!=='1';}catch(e){return true;}})())ensureDemo();

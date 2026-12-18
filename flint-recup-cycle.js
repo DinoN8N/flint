@@ -674,6 +674,12 @@
      Et ce `true` autorise AUSSI le sceau en `grace` : un clic sur « Traiter »
      est une déclaration (« ma nuit est finie »), exactement comme TRAITER sur
      une séance depuis la v1236. Sans geste, on continue d'exiger `finale`. */
+  /* 18 déc. 2026 — le recul (0, −1, −2…) du jour K, comme `tk` le compte. `null` si K n'est ni
+     aujourd'hui ni l'un des 400 jours d'avant (la portée du rejugement). */
+  function offDe(K) {
+    for (var i = 0; i <= 400; i++) { if (tk(-i) === K) return -i; }
+    return null;
+  }
   window.flRecupPublier = function (K, trig, forcerFinale, opts) {
     /* 12 nov. 2026 — une remise à zéro de la normale de VFC demandée au lancement se pose AVANT toute lecture du sceau (flint-vfc-source.js) */
     try { if (typeof window.flVfcNormeDepuis === 'function') window.flVfcNormeDepuis(); } catch (e) {}
@@ -681,6 +687,18 @@
     trig = trig || 'lecture';
     var res = { K: K, s: null, etat: null, attente: false, publie: false, raison: null, h: null };
     try {
+      /* 18 déc. 2026 — LE JOUR JUGÉ EST CELUI QU'ON ÉCRIT. Les trois appels plus bas portaient `0`
+         en dur : une journée PASSÉE rouverte (nuit corrigée après coup : 'rattrapage', 'manuel',
+         'rendormi') recevait le score et le repère d'AUJOURD'HUI. Vu chez Jessica le 15 déc. : les
+         13, 14 et 15 (64, 41, 34) tous réécrits à 57. Un jour qu'on ne sait pas situer n'est pas
+         jugé du tout. Banc : test-recup-jour-passe-son-score.js. */
+      var _off = offDe(K);
+      if (_off == null) {
+        var _pj = DB.get('recov_' + K, null);
+        if (_pj != null && !isNaN(+_pj)) { res.s = Math.round(+_pj); res.etat = 'provisoire'; }
+        res.raison = 'jour hors de portée — le score se relit, il ne se juge pas';
+        return res;
+      }
       if (forcerFinale !== true && typeof window.flNuitPublicationOuverte === 'function') {
         if (!window.flNuitPublicationOuverte(K)) {
           res.attente = true;
@@ -737,7 +755,7 @@
       res.depuisReveil = cyc.depuisReveil;
       /* la panne remonte jusqu a la porte, qui tient le filet (v2038) */
       if (cyc.panne) { res.panne = cyc.panne; res.raison = cyc.raison; return res; }
-      var emp = window.flRecupEmpreinte(K, 0);
+      var emp = window.flRecupEmpreinte(K, _off);
       res.h = emp.h;
 
       var pub = DB.get('recov_' + K, null);
@@ -767,7 +785,7 @@
            réouverture. Ce qu'elle protège — un score qui oscille à nuit inchangée — reste refusé : le
            motif doit être la nuit, pas le journal ni une dérive. Les bornes sont celles des appelants
            (`CORR_MAX` corrections par nuit, `recupSuit_` trois fois par jour, 4 h après le réveil).
-           Le jour même seulement : le calcul ne sait viser que `recovery(0)`. */
+           Le jour même seulement (borne gardée telle quelle le 18 déc., quand le calcul a appris à viser le jour K). */
         var _parNuit = !!(opts && opts.nuitRescellee === true && K === tk(0)
                           && nuitABouge((fige && fige.e) || {}, emp.e || {}));
         if (deja >= 1 && trig !== 'manuel' && trig !== 'rendormi' && !_parNuit) {
@@ -780,7 +798,7 @@
           return res;
         }
         var vr = null;
-        try { vr = window.recovery(0); } catch (e) {}
+        try { vr = window.recovery(_off); } catch (e) {}
         if (!vr || vr.s == null) { res.raison = 'réouverture impossible : le calcul ne rend rien'; return res; }
         var sn = Math.round(vr.s), avant = res.s;
         if (!_parNuit) DB.set('recovReouv_' + K, deja + 1);
@@ -851,7 +869,7 @@
 
       /* ── GRÂCE ou FINALE : la livraison est close, on peut juger ────────── */
       var v = null;
-      try { v = window.recovery(0); } catch (e) {}
+      try { v = window.recovery(_off); } catch (e) {}
       if (!v || v.s == null) {
         res.attente = true; res.s = pub; res.etat = pub != null ? 'provisoire' : null;
         res.raison = 'le calcul ne rend rien (' + cyc.raison + ')';
