@@ -1286,11 +1286,20 @@
       var minuit = flsMinuit(K) * 1000;
       var nowMs = Date.now();
       var avant = ss.length;
+      /* 18 déc. 2026 — UNE SIESTE DU BRACELET QUE `siesteFitcare` A JUGÉE RESTE. Ce ménage ne connaît que l'heure :
+         une sieste de 08:18 après une nuit finie à 05:29 (plus de deux heures debout) est « majoritairement
+         nocturne » (la plage court jusqu'à 10 h) ; `siesteFitcare` l'acceptait (`matinApresNuit`), ce ménage la
+         retirait à la passe suivante, vingt-quatre fois dans la matinée : la sieste ne s'affichait jamais.
+         Celles du registre (`w.sommeils`, instrument fitcare) ont passé ses gardes à elle — nuit, marche, durée,
+         soirée — et `siesteFitcareRetirer` les retire quand elles ne valent plus. Banc : tests/test-reveil-rendormi-hasard.js § 3. */
+      var wP = flsLire('watch_' + K, null), duBracelet = (wP && Array.isArray(wP.sommeils)) ? wP.sommeils.filter(function (a) {
+        return a && a.type === TYPE_SIESTE && a.instrument === 'fitcare' && +a.debut > 0; }) : [];
       ss = ss.filter(function (x) {
         if (!x || x.type !== 'nap' || !x.auto || !x.start) return true;
         var q = String(x.start).split(':'), m = (+q[0]) * 60 + (+q[1]);
         var deb = minuit + m * 60000, fin = deb + (x.dur || 0) * 60000;
         if (fin > nowMs) return false;
+        if (duBracelet.some(function (a) { return Math.abs(+a.debut - deb) <= 60000 && +a.fin <= nowMs; })) return true;
         return flsPartNocturne(deb, fin) < CLASSIF.partNuitMini;
       });
       if (ss.length !== avant) {
@@ -5038,6 +5047,22 @@ function restageSleep(dayKey) {
   window.flNuitFitcareRanger = function (K, w, nf) {
     try {
       if (!w || !nf) return false;
+      /* 17 déc. 2026 — LE MORCEAU FERMÉ REMPLACE LE MORCEAU EN COURS, MÊME PLUS COURT. Demandé après le réveil mais
+         avant que le bracelet l'ait clos, un morceau finit à l'heure de la DEMANDE (06:52 → 08:19, « valide » non) ;
+         clos, il finit au réveil (06:52 → 07:56). « Le plus long gagne » gardait les deux : la nuit restait dite
+         ouverte, et un sceau posé sur 08:19 n'était corrigé qu'au bout de trente minutes. Banc : tests/test-nuit-messages-desordre.js.
+         QUATRE GARDES, parce que le bracelet garde aussi de VIEUX morceaux fermés de même début (28 oct. : 23:54 → 05:00 puis
+         23:54 → 07:12) et que le natif date « reçu » à chaque relecture : le fermé doit être NEUF (jamais vu, `fermesVus`),
+         venir d'une AUTRE lecture que le morceau en cours (dix secondes), et finir une heure et demie au plus avant lui (l'écart est le
+         temps passé entre le réveil et la demande). Sinon, comme avant, le plus long gagne. */
+      var cleF = Math.round(+nf.debut / 60) + ':' + Math.round(+nf.fin / 60), vusF = Array.isArray(w.fermesVus) ? w.fermesVus : [], neufF = vusF.indexOf(cleF) < 0;
+      if (nf.valide === true && neufF) w.fermesVus = vusF.concat(cleF).slice(-16);
+      var ferme = function (x) { return !!(x && x.valide === false && nf.valide === true && neufF && Math.abs(+x.debut - +nf.debut) <= 60
+        && +x.recu > 0 && +nf.recu - +x.recu >= 10 && +x.fin - +nf.fin <= 5400); };
+      if (Array.isArray(w.siestesFitcare) && w.siestesFitcare.some(ferme)) {
+        w.siestesFitcare = w.siestesFitcare.filter(function (x) { return !ferme(x); });
+        siesteFitcareRetirer(K, w, nf);   /* la sieste qu'il aurait posée trop longue ; elle se repose plus bas si c'en est une */
+      }
       var n = w.night, deb = n && +n.sleepStart, fin = n && +n.sleepEnd, autreJour = false;
       if (!(deb > 0 && fin > deb)) {
         var c = null; try { c = window.flNuitDuCoeur(K, Date.now()); } catch (e) {}
@@ -5049,7 +5074,10 @@ function restageSleep(dayKey) {
       /* v2996 (seconde revue) — la même nuit relue PLUS LONGUE reprend toujours la case : une nuit
          rangée périmée (lue à 05:00, nuit « finie » à 05:02) envoyait la lecture complète de 07:49
          dans les siestes, et la case gardait la nuit coupée. */
-      if (memeNuit && +nf.fin >= +avant.fin) { w.nuitFitcare = nf; return true; }
+      if (memeNuit && (+nf.fin >= +avant.fin || ferme(avant))) {
+        if (+nf.fin < +avant.fin) w.fermeChasseA = +nf.recu || 0;   /* un fermé PLUS COURT a pris la place : le sceau attend la fin de la lecture (voir l'écouteur `sommeil`) */
+        w.nuitFitcare = nf; return true;
+      }
       /* 2 nov. 2026 — UN SECOND SOMMEIL NE PREND JAMAIS LA CASE DE LA NUIT. Rendormi à 09:30
          après un réveil à 08:00, la nuit lue au cœur s'allonge jusqu'à 11:00 : le second
          enregistrement du bracelet (09:30 → 11:00) finit alors au réveil et « colle » — il
@@ -7554,8 +7582,39 @@ function restageSleep(dayKey) {
                réouverture (« Tu t'es rendormi ? »). */
             try {
               var d1 = new Date(+e.detail.data.leve * 1000), Kb = cleDe(d1), nb = (lire('watch_' + Kb) || {}).night;
-              if (nb && nb.source !== 'manuel' && nb.onsetSrc === 'bracelet') rescellerSiBesoin(Kb, 'bracelet');
+              var wb = lire('watch_' + Kb) || {};
+              if (nb && nb.source !== 'manuel' && nb.onsetSrc === 'bracelet') {
+                /* 17 déc. 2026 — UN FERMÉ PLUS COURT ATTEND LA FIN DE SA LECTURE. Le natif rend tous les morceaux à chaque
+                   lecture : si le morceau en cours revient derrière lui, c'est que le bracelet le garde ouvert et que le
+                   fermé est un VIEUX morceau (00:20 → 06:30 contre 00:20 → 07:51) — il raccourcissait de 77 min une nuit
+                   déjà fermée au geste (avocat du diable, 17 déc.). Le sceau ne suit donc qu'après quatre secondes,
+                   si la nuit est toujours celle du fermé. */
+                if (e.detail.data.valide && +wb.fermeChasseA > 0 && +wb.fermeChasseA === +e.detail.data.recu) {
+                  var ferF = +e.detail.data.leve;
+                  setTimeout(function () {
+                    try {
+                      var w4 = lire('watch_' + Kb) || {}, n4 = w4.night;
+                      if (w4.nuitFitcare && +w4.nuitFitcare.fin === ferF && n4 && !n4.braceletOuvert && n4.source !== 'manuel') rescellerSiBesoin(Kb, 'bracelet');
+                    } catch (e5) {}
+                  }, 4000);
+                } else if (!e.detail.data.valide && +wb.fermeChasseA > 0 && Date.now() - wb.fermeChasseA * 1000 < 30000) {
+                  /* le morceau en cours revient derrière le fermé plus court : il a repris la case, la nuit se relit
+                     sur lui, et le sceau du geste ne bouge pas */
+                  try { if (typeof window.flNuitRecouper === 'function') window.flNuitRecouper(Kb, null, true); } catch (e6) {}
+                } else rescellerSiBesoin(Kb, 'bracelet');
+              }
             } catch (e3) {}
+          }
+          /* 17 déc. 2026 — LE POULS ARRIVÉ APRÈS LES MORCEAUX. La nuit du bracelet ne se relit qu'avec son pouls : fermée au geste
+             sur un morceau en cours (réveil 08:19, l'heure de la demande), elle se relisait juste à l'arrivée du pouls, et le
+             sceau attendait trente minutes. Il suit donc ici aussi, si l'écart dépasse cinq minutes. Le morceau doit être fermé ;
+             le stylo garde le dernier mot (`rescellerSiBesoin`). */
+          if (t === 'hrhistory') {
+            try {
+              var Kh = cleDe(new Date()), nh = (lire('watch_' + Kh) || {}).night, fh = (typeof window.flNuitFigee === 'function') ? window.flNuitFigee(Kh) : null;
+              if (nh && fh && nh.nuitBracelet && !nh.braceletOuvert && nh.source !== 'manuel' && fh.src !== 'manuel' && fh.rescelle !== 'manuel'
+                  && (Math.abs(nh.wakeMin - fh.wakeMin) > 5 || Math.abs((+nh.sleepMin || 0) - (+fh.asleep || 0)) > 5)) rescellerSiBesoin(Kh, 'bracelet');
+            } catch (e4) {}
           }
           if (t !== 'hrhistory' && t !== 'nightlog' && t !== 'sommeil' && t !== 'nonport') return;
           if (t === 'nonport' && e.detail.data && Array.isArray(e.detail.data.fenetres)

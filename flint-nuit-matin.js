@@ -2281,10 +2281,12 @@
   var FICHIER_REDEMANDE_MS = 30000;
   var FICHIER_FOND = { essais: 3, ecart: 8 * 60000 };
   var signeBraceletA = 0, fichierDemandeA = 0, visibleDepuis = 0, fichierRepriseT = null, fichierRafaleT = null;
-  var coupureVueA = 0, deverrouillageDemandeA = 0, fondVolatil = {};
+  var coupureVueA = 0, retourVuA = 0, deverrouillageDemandeA = 0, fondVolatil = {};
   window.flNuitCoupureVue = function (t) { coupureVueA = +t || Date.now(); };
   window.flNuitFichierEntierReglages = { plafond: ATTENTE_FICHIER_NUIT_MS, silence: ATTENTE_FICHIER_SILENCE_MS, signe: SIGNE_FRAIS_MS };
-  window.flNuitSigneBracelet = function (t) { signeBraceletA = +t || Date.now(); };
+  window.flNuitSigneBracelet = function (t) { signeBraceletA = +t || Date.now(); noterRetour(signeBraceletA); };
+  /* 17 déc. 2026 — le premier signe du lien REVENU après la dernière coupure vue (voir `reluApresDemande`) */
+  function noterRetour(t) { if (coupureVueA > 0 && t >= coupureVueA && retourVuA < coupureVueA) retourVuA = t; }
   try {
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('flintWatch', function (e) {
@@ -2293,6 +2295,9 @@
           if (t === 'hr' || t === 'rr' || t === 'hrhistory' || t === 'sommeil' || t === 'synchro'
               || (t === 'status' && (d.status === 'connected' || d.status === 'streaming'))) signeBraceletA = Date.now();
           if (t === 'status' && (d.status === 'disconnected' || d.status === 'reconnecting')) coupureVueA = Date.now();
+          /* le lien est revenu : lui seul le dit, ou un battement en direct — pas la mémoire (`hrhistory`), que le pont rend du disque lien coupé */
+          /* un battement MESURÉ avant la coupure et livré après elle n'est pas un retour (avocat du diable, 17 déc. : la nuit se fermait à 07:01) */
+          if ((t === 'hr' && !(+d.ts > 0 && +d.ts * 1000 < coupureVueA)) || (t === 'status' && (d.status === 'connected' || d.status === 'streaming'))) noterRetour(Date.now());
           if (t === 'sommeil') noterFichierDeNuit(Date.now());   /* 16 déc. 2026 — voir `fermetureAutoRetenue`, filtres d et c */
           /* un fichier de nuit vient d'être rangé : le geste garé sur lui repart tout de suite (une passe
              pour toute la rafale — le bracelet rend une quinzaine de nuits par lecture) */
@@ -2438,11 +2443,11 @@
            change, b et c sont rejugés sur la nuit relue.
      Bancs : tests/test-fermeture-auto-filtres.js. */
   var FERMETURE_AUTO = { leve: AUTO_APRES_REVEIL_MIN, silence: 10, arrivee: ATTENTE_FICHIER_NUIT_MS, rafale: 3000,
-                         proche: 30, suite: 120, demandes: 3, demandeVie: DEVERROUILLAGE_ECART_MS, eveilMesures: 20, nuitAvance: 90, nuitDefaut: 300, marcheSur: 60, marcheMin: 40,
+                         proche: 30, suite: 120, milieu: 240, retour: 300000, demandes: 3, demandeVie: DEVERROUILLAGE_ECART_MS, eveilMesures: 20, nuitAvance: 90, nuitDefaut: 300, marcheSur: 60, marcheMin: 40,
                          frais: 10000, ote: 20 };
   var CLE_FERMETURE_DEMANDE = 'nuitFermetureDemande_';
   var faPasse = null, faReveil = null, faFichierA = 0, faT = null, faVu = null;
-  var faDemandeA = 0, faFraisA = 0, faFraisDe = 0, faErreur = null, faRetenueDite = null, faSig = null, faNeufA = 0, COUPURE_NEUF_MS = 120000;
+  var faDemandeA = 0, faFraisA = 0, faFraisDe = 0, faErreur = null, faRetenueDite = null, faSig = null, faNeufA = 0, faConnuA = 0, faConnuDe = 0, COUPURE_NEUF_MS = 120000;
   window.flNuitFermetureAutoReglages = FERMETURE_AUTO;
   /* P2 (contrôle du 16 déc.) — UNE RELECTURE PÉRIMÉE NE PROUVE RIEN. Sur un lien déjà ouvert la mémoire du bracelet est
      figée : le natif peut rendre le même fichier de nuit avec « reçu = maintenant ». Seule compte une lecture
@@ -2463,29 +2468,47 @@
         });
       });
     } catch (e) {}
-    return l.sort().join('|');
+    return l.sort().filter(function (x, i) { return !i || x !== l[i - 1]; }).join('|');   /* 17 déc. — le même morceau rangé dans deux cases n'est pas un contenu neuf */
   }
   function noterFichierDeNuit(t) {
     faFichierA = t;
+    var neuf = false;
     try {
       var sg = signatureMorceaux(tk(0));
+      neuf = faSig != null && sg !== faSig;
       if (faSig != null && sg !== faSig && coupureVueA > 0 && coupureVueA <= t && t - coupureVueA <= COUPURE_NEUF_MS) faNeufA = t;
       faSig = sg;
     } catch (e) {}
+    /* 17 déc. 2026 — les dix secondes ne suffisent plus seules : sans coupure du lien, la mémoire est figée, et un morceau
+       DÉJÀ CONNU rendu 45 s après la demande passait pour la réponse (nuit fermée à 07:00 sur 04:30 → 06:52, elle
+       dormait). Sans coupure vue, il faut un contenu neuf — OU soixante-quinze secondes sans rien de neuf après lui : en
+       fond, le natif ne dit jamais à la page que le lien s'est coupé, et un bracelet qui n'a rien à ajouter y redonne les
+       mêmes morceaux (sans cela la nuit attendait 11 h). Banc : tests/test-nuit-messages-desordre.js. */
     if (faDemandeA > 0 && t >= faDemandeA
-        && (t - faDemandeA >= FERMETURE_AUTO.frais || (coupureVueA >= faDemandeA && coupureVueA <= t))) { faFraisA = t; faFraisDe = faDemandeA; }
+        && ((neuf && t - faDemandeA >= FERMETURE_AUTO.frais) || (coupureVueA >= faDemandeA && coupureVueA <= t && retourVuA >= coupureVueA))) { faFraisA = t; faFraisDe = faDemandeA; }
+    else if (faDemandeA > 0 && t - faDemandeA >= FERMETURE_AUTO.frais && faConnuDe !== faDemandeA) { faConnuA = t; faConnuDe = faDemandeA; }
   }
   /* Le bracelet a-t-il été relu après une demande faite à `depuis` ou plus tard ? Rend l'heure de cette demande, ou 0.
      Relu, c'est un fichier de nuit reçu après elle — ou RIEN DE NEUF : un bracelet dont tous les morceaux sont déjà
      « valides » ne renvoie rien. On le sait quand le lien a été vu coupé après la demande (le natif l'a rouvert pour
-     elle), qu'il est revenu (`signeBraceletA`), et que trente secondes ont passé (`ATTENTE_COUPURE_MS`, le fichier
-     neuf en met 15 à 20). Un lien coupé qui ne revient pas ne dit rien. */
+     elle), qu'il est REVENU (`retourVuA`), et que soixante-quinze secondes ont passé DEPUIS CE RETOUR sans fichier
+     (`FERMETURE_AUTO.arrivee` ; le fichier neuf en met 15 à 20). Un lien coupé qui ne revient pas ne dit rien.
+     17 déc. 2026 — on comptait trente secondes depuis la COUPURE : un lien long à revenir passait pour « relu, rien de
+     neuf » à la seconde de son retour, et le fond fermait à 07:01 la nuit d'une personne qui dormait jusqu'à 07:56
+     (banc des messages dans le désordre, tests/test-nuit-messages-desordre.js). */
   function reluApresDemande(depuis, now) {
     if (faFraisA > 0 && faFraisDe >= depuis) return faFraisDe;
     if (faNeufA > 0 && faNeufA >= depuis) return faNeufA;
-    if (faDemandeA > 0 && faDemandeA >= depuis && coupureVueA >= faDemandeA && signeBraceletA >= coupureVueA
-        && now - coupureVueA >= ATTENTE_COUPURE_MS) return faDemandeA;
+    if (faConnuA > 0 && faConnuDe >= depuis && now - faConnuA >= FERMETURE_AUTO.arrivee
+        && !(coupureVueA >= faConnuDe && (retourVuA < coupureVueA || now - retourVuA < FERMETURE_AUTO.arrivee))) return faConnuDe;   /* lien vu coupé : on compte depuis son retour */
+    if (faDemandeA > 0 && faDemandeA >= depuis && coupureVueA >= faDemandeA && retourVuA >= coupureVueA
+        && now - retourVuA >= FERMETURE_AUTO.arrivee) return faDemandeA;
     return 0;
+  }
+  /* Des morceaux déjà connus viennent d'être rendus pour la demande en cours : le temps qui reste avant qu'ils ne vaillent réponse. */
+  function attenteConnu(depuis, now) {
+    var reste = (faConnuA > 0 && faConnuDe >= depuis) ? FERMETURE_AUTO.arrivee - (now - faConnuA) : 0;
+    return reste > 0 ? reste : 0;
   }
   window.flNuitFichierRecu = function (t) { noterFichierDeNuit(+t || Date.now()); };
   /* Chaque passe du pont dit qu'on est là. Dix minutes sans elle, ou aucune encore : l'app sort d'un silence. */
@@ -2574,7 +2597,7 @@
   }
   /* Le dernier morceau que le bracelet a rendu pour cette nuit (ceux qui la touchent, ou nés dans les 2 h qui la suivent). */
   function dernierMorceau(K, n) {
-    var d = null, ap = null, lu = 0, tard = false;
+    var d = null, ap = null, lu = 0, tard = false, tardFin = 0;
     try {
       var m0 = (typeof flMinuitMsDe === 'function') ? flMinuitMsDe(K) : null, wv = null;
       try { if (m0 != null && !isNaN(m0) && +n.sleepStart < m0 && typeof flCleLocaleDe === 'function') wv = jourLu(flCleLocaleDe(m0 - 43200000, null)); } catch (e) {}
@@ -2586,14 +2609,14 @@
           if (!(b > a) || b <= +n.sleepStart) return;
           /* un morceau qui COMMENCE après le réveil lu : le bracelet dit qu'elle s'est rendormie (c'est lui qui décide des endormissements) */
           /* P4 — né plus de 2 h après le réveil lu : une sieste de jour, pas la suite de cette nuit (ni rendormissement, ni morceau) */
-          if (a > +n.sleepEnd + FERMETURE_AUTO.suite * 60000) { if (x.valide === false) tard = true; return; }   /* … mais s'il est EN COURS, elle dort en ce moment (`dortPlusTard`) */
+          if (a > +n.sleepEnd + FERMETURE_AUTO.suite * 60000) { if (x.valide === false) tard = true; else if (b > tardFin && a <= +n.sleepEnd + FERMETURE_AUTO.milieu * 60000) tardFin = b; return; }   /* … mais s'il est EN COURS, elle dort en ce moment (`dortPlusTard`) */
           if (a >= +n.sleepEnd) { if (!ap || b > ap.fin) ap = { debut: a, fin: b, ouvert: x.valide === false }; }
           if (+x.recu > 0 && +x.recu * 1000 > lu) lu = +x.recu * 1000;
           if (!d || b > d.fin) d = { fin: b, ouvert: x.valide === false };
         });
       });
     } catch (e) {}
-    if (d) { d.apres = ap; d.lu = lu; d.dortPlusTard = tard; }
+    if (d) { d.apres = ap; d.lu = lu; d.dortPlusTard = tard; d.tardFin = tardFin; }
     return d;
   }
   function armerFermeture(dans) {
@@ -2611,12 +2634,16 @@
     try { dm = DB.get(CLE_FERMETURE_DEMANDE + K, null); } catch (e) {}
     /* le compte des trois demandes repart quand la nuit lue a AVANCÉ depuis la dernière (le bracelet a répondu : elle
        dormait encore) — trois demandes restées sans effet, pas trois demandes par nuit de dix heures */
-    if (dm && +R > 0 && +dm.r > 0 && +R - +dm.r >= FERMETURE_AUTO.proche * 60000) dm = { t: dm.t, n: 0, r: dm.r };
+    if (dm && +R > 0 && +dm.r > 0 && +R - +dm.r >= FERMETURE_AUTO.proche * 60000) dm = { t: dm.t, n: 0, r: dm.r, ecran: dm.ecran };
     var fraiche = !!(dm && +dm.t > 0 && now - dm.t >= 0 && now - dm.t < FERMETURE_AUTO.demandeVie);
     if (fraiche) return { t: +dm.t, ecoule: now - dm.t };
+    /* 17 déc. 2026 — LES TROIS DEMANDES PARTIES EN FOND : le natif n'y dit pas à la page que le lien s'est rouvert, un bracelet
+       qui redonne les mêmes morceaux y passe pour muet, et la nuit attendait 11 h. L'app ouverte depuis en redonne UNE, une
+       seule par jour : à l'écran, le lien se voit (avocat du diable, 17 déc.). */
+    if (dm && (+dm.n || 0) >= FERMETURE_AUTO.demandes && !dm.ecran && visibleDepuis > +dm.t) dm = { t: dm.t, n: FERMETURE_AUTO.demandes - 1, r: dm.r, ecran: true };
     if (dm && (+dm.n || 0) >= FERMETURE_AUTO.demandes) return { epuisee: true };
     if (lecture) return null;
-    dm = { t: now, n: ((dm && +dm.n) || 0) + 1, r: (+R > 0) ? +R : ((dm && dm.r) || null) };
+    dm = { t: now, n: ((dm && +dm.n) || 0) + 1, r: (+R > 0) ? +R : ((dm && dm.r) || null), ecran: !!(dm && dm.ecran) };
     try { DB.set(CLE_FERMETURE_DEMANDE + K, dm); } catch (e) {}
     fichierDemandeA = 0;
     demanderLaNuitAuBracelet(now, pourquoi + ' (demande ' + dm.n + '/' + FERMETURE_AUTO.demandes + ')');
@@ -2704,6 +2731,18 @@
                  raison: 'le bracelet a écrit un nouveau sommeil de ' + hmDe(d.apres.debut) + ' à ' + hmDe(d.apres.fin) + ', après le réveil lu (' + hmDe(R) + ') — le fond attend une heure levé' };
       if (d.apres.fin > f.depuis) f.depuis = d.apres.fin;
     }
+    /* 17 déc. 2026 — un sommeil du bracelet né plus de 2 h après le réveil lu n'est pas la suite de cette nuit (P4), mais s'il
+       a fini il y a moins d'une heure, la personne n'est pas levée depuis une heure — et le morceau du MILIEU est peut-être
+       encore en route : lue avec ses morceaux 1 et 3, la nuit se fermait sur 04:30 (tests/test-nuit-messages-desordre.js).
+       Né plus de quatre heures après (`milieu`) : c'est un autre sommeil (l'avion, 23:00 → 04:00 puis 10:00 → 15:00), il ne retient rien.
+       Et une sieste du matin ne fait pas attendre une heure : le bracelet relu après elle, plus aucun fichier depuis 75 s, il
+       ne manque rien — on juge. Sauf lien coupé depuis ce fichier et pas revenu depuis 75 s : une lecture est en route. */
+    if (d && d.tardFin && d.tardFin <= now + 60000 && now - d.tardFin < H
+        && !(reluApresDemande(d.tardFin, now) && now - faFichierA >= F.arrivee
+             && !(coupureVueA > faFichierA && (retourVuA < coupureVueA || now - retourVuA < F.arrivee)))) {
+      if (!lecture) demandeDeFermeture(K, now, 'fermeture automatique : un sommeil fini à ' + hmDe(d.tardFin) + ', manque-t-il un morceau ?', false, R);
+      return { filtre: 'leve', dans: Math.min(H - (now - d.tardFin), F.arrivee), raison: 'le bracelet a écrit un sommeil fini à ' + hmDe(d.tardFin) + ' — sa nuit lui est redemandée, le fond attend qu\'elle soit entière' };
+    }
     var pn = pleineNuit(K, now);
     /* P1 (contrôle du 16 déc.) — LE POULS CALME SEUL NE RETIENT PLUS SANS FIN. Une personne calme au réveil (au lit,
        immobile) garde un pouls de nuit : le fond attendait deux à quatre heures. C'est le bracelet qui décide des
@@ -2734,6 +2773,7 @@
           return calme;
         }
         if (dmP && !dmP.epuisee) calme.dans = Math.min(calme.dans, Math.max(2000, F.demandeVie - dmP.ecoule));
+        if (attenteConnu(mur, now)) calme.dans = Math.min(calme.dans, attenteConnu(mur, now));
         return calme;
       }
       f.depuis = R; f.redormi = null;
@@ -2751,8 +2791,8 @@
       var oteA = f.ote + F.ote * 60000;
       if (!reluApresDemande(oteA, now)) {
         var dmO = demandeDeFermeture(K, now, 'fermeture automatique : plus de pouls depuis ' + hmDe(f.ote) + ', le bracelet est-il ôté ?', lecture, R);
-        if (!dmO || (!dmO.epuisee && dmO.ecoule < F.arrivee))
-          return { filtre: 'leve', dans: dmO ? F.arrivee - dmO.ecoule : undefined,
+        if (!dmO || (!dmO.epuisee && dmO.ecoule < F.arrivee) || attenteConnu(oteA, now))
+          return { filtre: 'leve', dans: attenteConnu(oteA, now) || (dmO ? F.arrivee - dmO.ecoule : undefined),
                    raison: 'plus de pouls depuis ' + hmDe(f.ote) + ' — sa nuit est demandée au bracelet pour savoir s\'il a été ôté au réveil' };
       }
       if (reluApresDemande(oteA, now)) f.preuve = 'le bracelet ôté au réveil (plus de pouls depuis ' + hmDe(f.ote) + ')';
@@ -2781,6 +2821,13 @@
                : 'le dernier morceau du bracelet finit à ' + hmDe(d.fin) + ', loin du réveil lu (' + hmDe(R) + ')')));
       var dm = demandeDeFermeture(K, now, 'fermeture automatique : ' + quoi, lecture, R);
       if (!dm) return { filtre: 'bracelet', raison: quoi + ' — sa nuit lui sera demandée avant de fermer' };
+      /* 17 déc. 2026 — le lien coupé pour cette demande n'est pas revenu, ou depuis moins de 75 s : la réponse est en route
+         (revenu après 108 s, la nuit se fermait sur 05:00). Cinq minutes au plus par demande. */
+      if (!dm.epuisee && dm.ecoule >= F.arrivee && dm.ecoule < F.retour && coupureVueA >= dm.t && !vuApres
+          && (retourVuA < coupureVueA || now - retourVuA < F.arrivee))
+        return { filtre: 'bracelet', dans: 15000, raison: quoi + ' — le lien du bracelet se rouvre, sa nuit est en route (5 min au plus)' };
+      if (attenteConnu(f.depuis + H, now))
+        return { filtre: 'bracelet', dans: attenteConnu(f.depuis + H, now), raison: quoi + ' — il redonne des morceaux déjà connus, on laisse arriver la suite (' + Math.round(F.arrivee / 1000) + ' s)' };
       if (!dm.epuisee && dm.ecoule < F.arrivee)
         return { filtre: 'bracelet', dans: F.arrivee - dm.ecoule,
                  raison: quoi + ' — sa nuit lui est demandée, on l\'attend avant de fermer (' + Math.round(F.arrivee / 1000) + ' s au plus)' };
@@ -3503,6 +3550,32 @@
             && !(+p.fin0 > 0 && typeof window.flSommeilNuitContinue === 'function'
                  && window.flSommeilNuitContinue(K, +x.debut * 1000, +p.fin0))) return;
         if (+x.debut * 1000 - repere > coupe) return;
+        /* 18 déc. 2026 — UN FICHIER OUVERT AVANT LE GESTE NE PROUVE PAS, PAR SA SEULE LONGUEUR, QUE LE SOMMEIL A REPRIS.
+           Un bracelet qui ne clôt pas sa nuit en rallonge la fin jusqu'à l'heure de la demande, toute la journée :
+           geste à 07:41, marche, téléphone, sieste de 15:00 — à 15:30 « le sommeil a repris », la nuit rouverte,
+           puis scellée 00:00 → 14:00 en avalant la matinée et la sieste (avocat du diable, 18 déc., e1/e2).
+           Quand le fichier porte son hypnogramme, on lit CE QU'IL DIT après le repère : un vrai bloc de sommeil,
+           commencé dans la règle des deux heures sans marche (`flSommeilNuitContinue`) ; puis la longueur décide,
+           comme avant. Sans hypnogramme, comme avant. Banc : tests/test-reveil-rendormi-hasard.js § 4. */
+        var hyR = Array.isArray(x.hypno) ? x.hypno : [];
+        if (+x.debut * 1000 <= +p.t && hyR.length) {
+          /* le premier BLOC de sommeil après le repère : une minute qui ouvre au moins 10 minutes dormies sur 15
+             (les micro-éveils d'un vrai rendormi ne le cassent pas ; un code isolé dans une matinée debout, si).
+             Il doit commencer moins de deux heures après le repère, sans marche franche avant lui. Une minute par
+             case, comme le lecteur des siestes (index.html). Ensuite, la règle d'avant décide (60 min de fichier). */
+          var dR = +x.debut * 1000, i0 = Math.max(0, Math.ceil((repere - dR) / 60000)), iS = -1;
+          for (var iR = i0; iR < hyR.length && dR + iR * 60000 < now && iS < 0; iR++) {
+            if (+hyR[iR] === 0) continue;
+            var nD = 0, nT = 0;
+            for (var jR = iR; jR < Math.min(hyR.length, iR + 15); jR++) { nT++; if (+hyR[jR] !== 0) nD++; }
+            if (nD >= 10 || (nT < 15 && nD >= Math.ceil(nT * 0.67) && nT >= 5)) iS = iR;
+          }
+          if (iS < 0) return;
+          var msS = dR + iS * 60000;
+          if (msS - repere >= 120 * 60000) return;
+          if (+p.fin0 > 0 && typeof window.flSommeilNuitContinue === 'function' && msS > +p.fin0
+              && !window.flSommeilNuitContinue(K, msS, +p.fin0)) return;
+        }
         if (Math.min(+x.fin * 1000, now) - Math.max(+x.debut * 1000, repere) >= PROVISOIRE.rejuge * 60000) dort = true;
       });
       if (!dort) return false;
@@ -4357,7 +4430,27 @@
                    + hhmmDe(f.wakeMin) + ' → ' + hhmmDe(n.wakeMin) + ') : la même nuit, mieux mesurée';
         return out;
       }
-      var tel = confirme === true ? null : telephoneEntre(K, f.wakeMin, n.wakeMin);
+      /* 18 déc. 2026 — LE BRACELET A VU LE RENDORMISSEMENT : SEUL LE TÉLÉPHONE PENDANT CE SOMMEIL-LÀ COMPTE. Réveillée à
+         08:49, une heure sur son téléphone au lit, rendormie de 09:49 à 11:19 : le bracelet écrit ce sommeil, le moteur
+         lit 11:15 — et le téléphone de 08:49-09:49, AVANT le rendormissement, gardait le sceau à 08:45 : 1 h 30 de
+         sommeil montrée nulle part. Quand un morceau du bracelet né après l'ancien réveil couvre le nouveau, on ne
+         regarde le téléphone qu'à l'intérieur de ce morceau (5 min après son début). Sans lui, comme avant.
+         Banc : tests/test-reveil-rendormi-hasard.js. */
+      var deTel = f.wakeMin;
+      try {
+        var wR = DB.get('watch_' + K, null) || {}, m0R = flMinuitMsDe(K);
+        var finVieux = m0R + (+f.wakeMin) * 60000, finNeuf = m0R + (+n.wakeMin) * 60000;
+        if (finNeuf < finVieux) finNeuf += 86400000;
+        [wR.nuitFitcare].concat(Array.isArray(wR.siestesFitcare) ? wR.siestesFitcare : []).forEach(function (x) {
+          if (!x || !(+x.debut > 0) || !(+x.fin > +x.debut)) return;
+          var d = +x.debut * 1000, e = +x.fin * 1000;
+          if (d >= finVieux - 5 * 60000 && d < finNeuf && e >= finNeuf - 10 * 60000) {
+            var md = Math.round((d - m0R) / 60000) + 5;
+            if (((md - (+deTel)) % 1440 + 1440) % 1440 < 720) deTel = md;
+          }
+        });
+      } catch (eR) {}
+      var tel = confirme === true ? null : telephoneEntre(K, deTel, n.wakeMin);
       if (tel) {
         out.change = true;
         out.raison = 'le réveil reculerait de ' + hhmmDe(f.wakeMin) + ' à ' + hhmmDe(n.wakeMin)

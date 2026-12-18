@@ -60,7 +60,12 @@ function flSnapRendezVous(reste){
     illusoire — on aurait remplacé soixante réveils par seconde par soixante
     réveils par seconde. */
  var d=(typeof reste==='number'&&reste>0)?reste:flSnapPas();
- if(d<=180){requestAnimationFrame(flSnapLoop);return;}
+ /* 17 déc. 2026 — BATTERIE : `d<=180` renvoyait le plein régime (180 ms) à un
+    rAF par image. La sortie anticipée de `flSnapLoop` se replanifiait donc
+    soixante fois par seconde, et la page n'était JAMAIS au repos : exactement
+    ce que l'en-tête voulait éviter, et qui ne marchait qu'en mode économie.
+    Même cadence de travail ; entre deux passages, la page dort. */
+ if(d<=16){requestAnimationFrame(flSnapLoop);return;}
  setTimeout(function(){requestAnimationFrame(flSnapLoop);},d);
 }
 /* Le natif appelle ceci au démarrage ET à chaque bascule, y compris celle
